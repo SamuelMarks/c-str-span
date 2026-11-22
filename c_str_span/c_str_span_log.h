@@ -7,15 +7,15 @@
 #ifndef C_STR_SPAN_LOG_H
 #define C_STR_SPAN_LOG_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #include <stdio.h>
 #include "c_str_result.h"
 #include "c_str_span_export.h"
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 #ifndef LOG_DEBUG
 #ifdef DEBUG

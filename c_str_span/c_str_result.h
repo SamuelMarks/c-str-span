@@ -17,10 +17,6 @@
 #ifndef C_STR_SPAN_RESULT_H
 #define C_STR_SPAN_RESULT_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #if defined(_MSC_VER) && _MSC_VER < 1600
 #include "c_str_span_stdint.h"
@@ -28,11 +24,16 @@ extern "C" {
 #include <stdint.h>
 #endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 
-#include "c_str_span_stdbool.h"
-
-#include "c_str_span_types.h"
+#include <limits.h>
 #include <string.h>
+
+#include "c_str_span_stdbool.h"
+#include "c_str_span_types.h"
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 /*#include <azure/core/_az_cfg_prefix.h>*/
 
 /**
@@ -60,8 +61,6 @@ enum {
   _az_FACILITY_ULIB = 0x7
 };
 
-enum { _az_ERROR_FLAG = (int32_t)0x80000000 };
-
 /**
  * @brief The type represents the various success and error conditions.
  *
@@ -74,6 +73,36 @@ enum { _az_ERROR_FLAG = (int32_t)0x80000000 };
 /* - 31 Severity (0 - success, 1 - failure). */
 /* - 16..30 Facility. */
 /* - 0..15 Code. */
+
+#if defined(INT_MAX) && INT_MAX <= 32767
+/** @brief Internal error flag bit for 16-bit int targets. */
+#define _az_ERROR_FLAG 0x8000U
+
+/**
+ * @brief Creates an int error value.
+ *
+ * @param[in] facility The facility code for the error.
+ * @param[in] code The specific error code.
+ * @return An int representing the error.
+ */
+#define _az_RESULT_MAKE_ERROR(facility, code)                                  \
+  ((int)((unsigned int)_az_ERROR_FLAG |                                        \
+         (((unsigned int)(facility) & 0x7FU) << 8U) |                          \
+         ((unsigned int)(code) & 0xFFU)))
+
+/**
+ * @brief Creates an int success value.
+ *
+ * @param[in] facility The facility code for the success.
+ * @param[in] code The specific success code.
+ * @return An int representing the success.
+ */
+#define _az_RESULT_MAKE_SUCCESS(facility, code)                                \
+  ((int)((((unsigned int)(facility) & 0x7FU) << 8U) |                          \
+         ((unsigned int)(code) & 0xFFU)))
+#else
+/** @brief Internal error flag bit for 32/64-bit int targets. */
+#define _az_ERROR_FLAG 0x80000000UL
 
 /**
  * @brief Creates an int error value.
@@ -95,6 +124,7 @@ enum { _az_ERROR_FLAG = (int32_t)0x80000000 };
  */
 #define _az_RESULT_MAKE_SUCCESS(facility, code)                                \
   ((int)(((uint32_t)(facility) << 16U) | (uint32_t)(code)))
+#endif
 
 /**
  * @brief The type represents the various int success and error
@@ -102,93 +132,93 @@ enum { _az_ERROR_FLAG = (int32_t)0x80000000 };
  */
 enum az_result_core {
   /* === Core: Success results ==== */
-  /* / Success. */
+  /** @brief Success. */
   AZ_OK = 0,
 
   /* === Core: Error results === */
-  /* / A context was canceled, and a function had to return before result was
-     ready. */
+  /** @brief A context was canceled, and a function had to return before result
+   * was ready. */
   AZ_ERROR_CANCELED = 125,
 
-  /* / Input argument does not comply with the expected range of values. */
+  /** @brief Input argument does not comply with the expected range of values.
+   */
   AZ_ERROR_ARG = 22,
 
-  /* / The destination size is too small for the operation. */
+  /** @brief The destination size is too small for the operation. */
   AZ_ERROR_NOT_ENOUGH_SPACE = 28,
 
-  /* / Requested functionality is not implemented. */
+  /** @brief Requested functionality is not implemented. */
   AZ_ERROR_NOT_IMPLEMENTED = 38,
 
-  /* / Requested item was not found. */
+  /** @brief Requested item was not found. */
   AZ_ERROR_ITEM_NOT_FOUND = 2,
 
-  /* / Input can't be successfully parsed. */
+  /** @brief Input can't be successfully parsed. */
   AZ_ERROR_UNEXPECTED_CHAR = 84,
 
-  /* / Unexpected end of the input data. */
+  /** @brief Unexpected end of the input data. */
   AZ_ERROR_UNEXPECTED_END = 61,
 
-  /* / Not supported. */
+  /** @brief Not supported. */
   AZ_ERROR_NOT_SUPPORTED = 95,
 
-  /* / An external dependency required to perform the operation was not
-     provided. The operation needs */
-  /* / an implementation of the platform layer or an HTTP transport adapter. */
+  /** @brief An external dependency required to perform the operation was not
+   * provided. */
   AZ_ERROR_DEPENDENCY_NOT_PROVIDED =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE, 8),
 
   /* === Platform === */
-  /* / Dynamic memory allocation request was not successful. */
+  /** @brief Dynamic memory allocation request was not successful. */
   AZ_ERROR_OUT_OF_MEMORY = 12,
 
   /* === JSON error codes === */
-  /* / The kind of the token being read is not compatible with the expected type
-     of the value. */
+  /** @brief The kind of the token being read is not compatible with the
+   * expected type of the value. */
   AZ_ERROR_JSON_INVALID_STATE =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_JSON, 1),
 
-  /* / The JSON depth is too large. */
+  /** @brief The JSON depth is too large. */
   AZ_ERROR_JSON_NESTING_OVERFLOW =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_JSON, 2),
 
-  /* / No more JSON text left to process. */
+  /** @brief No more JSON text left to process. */
   AZ_ERROR_JSON_READER_DONE = _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_JSON, 3),
 
   /* === HTTP error codes === */
-  /* / The #az_http_response instance is in an invalid state. */
+  /** @brief The http response instance is in an invalid state. */
   AZ_ERROR_HTTP_INVALID_STATE =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 1),
 
-  /* / HTTP pipeline is malformed. */
+  /** @brief HTTP pipeline is malformed. */
   AZ_ERROR_HTTP_PIPELINE_INVALID_POLICY =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 2),
 
-  /* / Unknown HTTP method verb. */
+  /** @brief Unknown HTTP method verb. */
   AZ_ERROR_HTTP_INVALID_METHOD_VERB =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 3),
 
-  /* / Authentication failed. */
+  /** @brief Authentication failed. */
   AZ_ERROR_HTTP_AUTHENTICATION_FAILED =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 4),
 
-  /* / HTTP response overflow. */
+  /** @brief HTTP response overflow. */
   AZ_ERROR_HTTP_RESPONSE_OVERFLOW =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 5),
 
-  /* / Couldn't resolve host. */
+  /** @brief Couldn't resolve host. */
   AZ_ERROR_HTTP_RESPONSE_COULDNT_RESOLVE_HOST =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 6),
 
-  /* / Error while parsing HTTP response header. */
+  /** @brief Error while parsing HTTP response header. */
   AZ_ERROR_HTTP_CORRUPT_RESPONSE_HEADER =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 7),
 
-  /* / There are no more headers within the HTTP response payload. */
+  /** @brief There are no more headers within the HTTP response payload. */
   AZ_ERROR_HTTP_END_OF_HEADERS =
       _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 8),
 
   /* === HTTP Adapter error codes === */
-  /* / Generic error in the HTTP transport adapter implementation. */
+  /** @brief Generic error in the HTTP transport adapter implementation. */
   AZ_ERROR_HTTP_ADAPTER = _az_RESULT_MAKE_ERROR(_az_FACILITY_CORE_HTTP, 9)
 };
 

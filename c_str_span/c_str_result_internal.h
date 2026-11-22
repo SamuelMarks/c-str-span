@@ -16,10 +16,6 @@
 #ifndef C_STR_SPAN_RESULT_INTERNAL_H
 #define C_STR_SPAN_RESULT_INTERNAL_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #include "c_str_span_log.h"
 #if defined(_MSC_VER) && _MSC_VER < 1600
@@ -28,13 +24,17 @@ extern "C" {
 #include <stdint.h>
 #endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 
-#include "c_str_span_stdbool.h"
-
-#include "c_str_result.h"
-#include "c_str_span.h"
 #include <stdio.h>
 #include <string.h>
+
+#include "c_str_span_stdbool.h"
+#include "c_str_result.h"
+#include "c_str_span.h"
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /*#include <azure/core/_az_cfg_prefix.h>*/
 

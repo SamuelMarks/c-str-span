@@ -9,6 +9,8 @@ on:
 jobs:
   build:
     uses: SamuelMarks/c-ci/.github/workflows/c-cmake-ci.yml@master
+    with:
+      msdos_testing: true
 
   build-amalgamation:
     runs-on: ubuntu-latest
@@ -37,5 +39,5 @@ jobs:
               return (int)az_span_size(s);
           }
           EOF
-          gcc -Wall -Wextra -pedantic -std=c89 test_amal.c -o test_amal
+          gcc -Wall -Wextra -pedantic -Werror -std=c89 test_amal.c -lm -o test_amal
           ./test_amal

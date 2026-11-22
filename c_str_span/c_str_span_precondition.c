@@ -32,12 +32,24 @@ void az_precondition_failed_set_callback(
   _az_precondition_failed_callback = az_precondition_failed_callback;
 }
 
-/** @brief Internal doc. */
+/**
+ * @brief Returns the currently registered precondition failure callback.
+ *
+ * @return The active #az_precondition_failed_fn callback.
+ */
 az_precondition_failed_fn az_precondition_failed_get_callback(void) {
   return _az_precondition_failed_callback;
 }
 
-/** @brief Internal doc. */
+/**
+ * @brief Validates that \p span has a valid pointer and size at least \p
+ * min_size.
+ *
+ * @param[in] span The #az_span to validate.
+ * @param[in] min_size Minimum required span size in bytes.
+ * @param[in] null_is_valid Whether a NULL pointer is valid when size is 0.
+ * @return `true` if \p span is valid, `false` otherwise.
+ */
 bool _az_span_is_valid(az_span span, size_t min_size, bool null_is_valid) {
   uint8_t *const ptr = az_span_ptr(span);
   size_t const span_size = az_span_size(span);

@@ -7,9 +7,9 @@ COPY . /c_str_span
 WORKDIR /c_str_span
 
 RUN cmake -DCMAKE_BUILD_TYPE='Debug' \
-          -DBUILD_TESTING=1 \
-          -DBUILD_TESTING_c_str_span=1 \
+          -DBUILD_TESTING=ON \
+          -DC_STR_SPAN_BUILD_TESTING=ON \
           -S . -B build && \
     cmake --build build
 
-CMD cd build && ctest .
+CMD cd build && ctest --output-on-failure

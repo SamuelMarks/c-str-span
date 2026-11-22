@@ -8,17 +8,13 @@
  * SPDX-License-Identifier: MIT */
 
 /* clang-format off */
-#include "c_str_span_log.h"
-#ifdef __cplusplus
-#include <cctype>
-#include <cmath>
-#include <cstdio>
-#else
 #include <ctype.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
-#endif
+#include <string.h>
 
+#include "c_str_span_log.h"
 #include "c_str_hex_private.h"
 #include "c_str_precondition_internal.h"
 #include "c_str_result.h"
@@ -26,14 +22,17 @@
 #include "c_str_span.h"
 #include "c_str_span_internal.h"
 #include "c_str_span_private.h"
-#include <stdarg.h>
-#include <string.h>
 /* clang-format on */
 
 /** @brief Internal doc. */
 #if defined(__GNUC__) || defined(__clang__)
+#if defined(__MINGW_PRINTF_FORMAT)
+C_STR_SPAN_EXPORT enum az_result_core c_str_span_log_debug(const char *fmt, ...)
+    __attribute__((format(__MINGW_PRINTF_FORMAT, 1, 2)));
+#else
 C_STR_SPAN_EXPORT enum az_result_core c_str_span_log_debug(const char *fmt, ...)
     __attribute__((format(printf, 1, 2)));
+#endif
 #endif
 C_STR_SPAN_EXPORT enum az_result_core c_str_span_log_debug(const char *fmt,
                                                            ...) {
@@ -700,7 +699,7 @@ AZ_NODISCARD enum az_result_core az_span_atod(az_span source,
     size_t const size = az_span_size(source);
     uint8_t *source_ptr = az_span_ptr(source);
     int n = 0;
-    int32_t chars_consumed = 0;
+    int chars_consumed = 0;
 
     _az_PRECONDITION(size <= _az_MAX_SIZE_FOR_PARSING_DOUBLE);
 
@@ -988,11 +987,11 @@ az_span_u64toa(az_span destination, uint64_t source, az_span *out_span) {
   _az_PRECONDITION_NOT_NULL(out_span);
 
 #if defined(_MSC_VER)
-  n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRIu64, source);
-#elif defined(__LP64__) || defined(_LP64)
-  n = sprintf(buf, "%" C_STR_SPAN_PRIu64, (unsigned long)source);
+  n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRIu64,
+                C_STR_SPAN_FMT_U64(source));
 #else
-  n = sprintf(buf, "%" C_STR_SPAN_PRIu64, source);
+  n = C_STR_SPAN_EXTENSION sprintf(buf, "%" C_STR_SPAN_PRIu64,
+                                   C_STR_SPAN_FMT_U64(source));
 #endif
 
   if (n < 0) {
@@ -1014,13 +1013,11 @@ az_span_i64toa(az_span destination, int64_t source, az_span *out_span) {
   _az_PRECONDITION_NOT_NULL(out_span);
 
 #if defined(_MSC_VER)
-  { n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRId64, source); }
-#elif defined(__LP64__) || defined(_LP64)
-  { n = sprintf(buf, "%" C_STR_SPAN_PRId64, (long)source); }
+  n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRId64,
+                C_STR_SPAN_FMT_I64(source));
 #else
-  {
-    n = sprintf(buf, "%" C_STR_SPAN_PRId64, source);
-  }
+  n = C_STR_SPAN_EXTENSION sprintf(buf, "%" C_STR_SPAN_PRId64,
+                                   C_STR_SPAN_FMT_I64(source));
 #endif
 
   if (n < 0) {
@@ -1042,9 +1039,9 @@ az_span_u32toa(az_span destination, uint32_t source, az_span *out_span) {
   _az_PRECONDITION_NOT_NULL(out_span);
 
 #if defined(_MSC_VER)
-  n = sprintf_s(buf, sizeof(buf), "%u", source);
+  n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRIu32, source);
 #else
-  n = sprintf(buf, "%u", source);
+  n = sprintf(buf, "%" C_STR_SPAN_PRIu32, source);
 #endif
 
   if (n < 0) {
@@ -1066,9 +1063,9 @@ az_span_i32toa(az_span destination, int32_t source, az_span *out_span) {
   _az_PRECONDITION_NOT_NULL(out_span);
 
 #if defined(_MSC_VER)
-  n = sprintf_s(buf, sizeof(buf), "%d", source);
+  n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRId32, source);
 #else
-  n = sprintf(buf, "%d", source);
+  n = sprintf(buf, "%" C_STR_SPAN_PRId32, source);
 #endif
 
   if (n < 0) {
@@ -1392,7 +1389,9 @@ _az_span_url_encode_calc_length(az_span source, size_t *out_length) {
   /* Trying to calculate the number of bytes to encode more than INT32_MAX / 3
    * might overflow an */
   /* int32 and return an erroneous number back. */
-  _az_PRECONDITION(source_size <= (INT32_MAX / 3));
+#if !defined(SIZE_MAX) || SIZE_MAX > 0xFFFFU
+  _az_PRECONDITION(source_size <= (size_t)(INT32_MAX / 3));
+#endif
 
   {
     uint8_t const *const src_ptr = az_span_ptr(source);

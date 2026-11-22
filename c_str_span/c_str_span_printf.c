@@ -64,7 +64,7 @@
           }                                                                    \
           break;                                                               \
         case 'o':                                                              \
-          if (FPRINTF(OUT, "%o", va_arg(ap, int)) < 0) {                       \
+          if (FPRINTF(OUT, "%o", va_arg(ap, unsigned)) < 0) {                  \
             va_end(ap);                                                        \
             return AZ_ERROR_ARG;                                               \
           }                                                                    \
@@ -165,7 +165,7 @@
           for (i = 0; i < az_span_size(span); i++) {                           \
             if (iscntrl(span_ptr[i]) || span_ptr[i] == '\\' ||                 \
                 span_ptr[i] == '\"' || span_ptr[i] == '\'') {                  \
-              if (FPRINTF(OUT, "\\%03o", span_ptr[i]) < 0) {                   \
+              if (FPRINTF(OUT, "\\%03o", (unsigned int)span_ptr[i]) < 0) {     \
                 va_end(ap);                                                    \
                 return AZ_ERROR_ARG;                                           \
               }                                                                \

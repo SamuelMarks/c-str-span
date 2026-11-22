@@ -10,10 +10,6 @@
 #ifndef C_STR_SPAN_SPAN_INTERNAL_H
 #define C_STR_SPAN_SPAN_INTERNAL_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #if defined(_MSC_VER) && _MSC_VER < 1600
 #include "c_str_span_stdint.h"
@@ -22,12 +18,15 @@ extern "C" {
 #endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 
 #include "c_str_span_stdbool.h"
-
 #include "c_str_precondition_internal.h"
 #include "c_str_result.h"
 #include "c_str_span.h"
 #include "c_str_span_export.h"
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /*#include <azure/core/_az_cfg_prefix.h>*/
 
@@ -37,6 +36,11 @@ extern "C" {
 #define _az_SMALLEST_20_DIGIT_NUMBER                                           \
   ((((uint64_t)0x8AC72304) << 32) | 0x89E80000)
 
+/* The smallest number that has the same number of digits as
+ * _az_MAX_SIZE_FOR_UINT32 (i.e. 10^9). */
+/** @brief Internal doc. */
+#define _az_SMALLEST_10_DIGIT_NUMBER ((uint32_t)1000000000UL)
+
 enum {
   /* For example: 2,147,483,648 */
   _az_MAX_SIZE_FOR_UINT32 = 10,
@@ -45,11 +49,7 @@ enum {
   _az_MAX_SIZE_FOR_UINT64 = 20,
 
   /* The number of unique values in base 10 (decimal). */
-  _az_NUMBER_OF_DECIMAL_VALUES = 10,
-
-  /* The smallest number that has the same number of digits as
-     _az_MAX_SIZE_FOR_UINT32 (i.e. 10^9). */
-  _az_SMALLEST_10_DIGIT_NUMBER = 1000000000
+  _az_NUMBER_OF_DECIMAL_VALUES = 10
 };
 
 /**
@@ -103,8 +103,8 @@ _az_span_url_encode(az_span destination, az_span source, ptrdiff_t *out_length);
  * url-encoding it.
  *
  * @param[in] source The #az_span containing the non-URL-encoded bytes.
- * @return The length of source if it would be url-encoded.
- *
+ * @param[out] out_length Receives the calculated URL-encoded byte length.
+ * @return #AZ_OK on success.
  */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core
 _az_span_url_encode_calc_length(az_span source, size_t *out_length);
@@ -121,12 +121,10 @@ _az_span_url_encode_calc_length(az_span source, size_t *out_length);
  * `delimiter` is the end of `source`, `out_remainder` is set to an empty
  * #az_span.
  * @param[out] out_index The position of \p delimiter in \p source if \p source
- * contains the \p delimiter within it. Otherwise, it is set to -1.
+ * contains the \p delimiter within it. Otherwise, it is set to `(size_t)-1`.
+ * @param[out] out_token Receives the extracted token #az_span.
  *
- * @return The #az_span pointing to the token delimited by the beginning of
- * `source` up to the first occurrence of (but not including the) `delimiter`,
- * or the end of `source` if `delimiter` is not found. If `source` is empty,
- * #az_span_empty() is returned instead.
+ * @return #AZ_OK on success, or an error code if `source` is empty.
  */
 extern C_STR_SPAN_EXPORT enum az_result_core
 _az_span_token(az_span source, az_span delimiter, az_span *out_remainder,

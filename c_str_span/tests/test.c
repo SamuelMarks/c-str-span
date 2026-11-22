@@ -1,15 +1,15 @@
 /* clang-format off */
+#include <stdio.h>
+#include <string.h>
 #include <greatest.h>
 
 #include "test_az_span.h"
 #include "test_lib.h"
 #include "c_str_precondition.h"
 #include "c_str_precondition_internal.h"
+/* clang-format on */
 
 SUITE_EXTERN(coverage_suite);
-#include <string.h>
-#include <stdio.h>
-/* clang-format on */
 
 /* Add definitions that need to be in the test runner's main file. */
 GREATEST_MAIN_DEFS();

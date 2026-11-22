@@ -6,29 +6,6 @@
  *
  * @brief Public symbols for overriding the default precondition failure
  * behavior.
- */
-
-#ifndef C_STR_SPAN_PRECONDITION_H
-#define C_STR_SPAN_PRECONDITION_H
-
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
-/* clang-format off */
-#if defined(_MSC_VER) && _MSC_VER < 1600
-#include "c_str_span_stdint.h"
-#else
-#include <stdint.h>
-#endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
-
-#include "c_str_span_stdbool.h"
-
-/**
- * @file
- *
- * @brief This header defines the types and functions your application uses to
- * override the default precondition failure behavior.
  *
  * Public SDK functions validate the arguments passed to them in an effort to
  * ensure that calling code is passing valid values. The valid value is called a
@@ -59,13 +36,26 @@ extern "C" {
  * the SDK which would break your code.
  */
 
+#ifndef C_STR_SPAN_PRECONDITION_H
+#define C_STR_SPAN_PRECONDITION_H
+
+/* clang-format off */
+#if defined(_MSC_VER) && _MSC_VER < 1600
+#include "c_str_span_stdint.h"
+#else
+#include <stdint.h>
+#endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 
 #include <stddef.h>
 
+#include "c_str_span_stdbool.h"
 #include "c_str_span.h"
-
 #include "c_str_span_export.h"
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /*#include <azure/core/_az_cfg_prefix.h>*/
 

@@ -14,6 +14,8 @@
 #include <setjmp.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "c_str_span_crt_mock.h"
 /* clang-format on */
 
 TEST test_az_span_create_from_str_null(void) {
@@ -326,8 +328,6 @@ TEST test_all_errors(void) {
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_dtoa(b, 1.2, 2, &rem));
   PASS();
 }
-
-#include "c_str_span_crt_mock.h"
 
 #if defined(_MSC_VER)
 int g_mock_memcpy_s_fail = 0;

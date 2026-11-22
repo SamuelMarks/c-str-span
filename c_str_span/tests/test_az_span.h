@@ -1,13 +1,13 @@
 #ifndef C_STR_SPAN_TEST_AZ_SPAN_H
 #define C_STR_SPAN_TEST_AZ_SPAN_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #include <greatest.h>
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 SUITE_EXTERN(az_core_span_suite);
 SUITE_EXTERN(az_core_result_suite);

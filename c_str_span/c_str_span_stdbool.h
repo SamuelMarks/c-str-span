@@ -10,10 +10,6 @@
 #ifndef C_STR_SPAN_STDBOOL_H
 #define C_STR_SPAN_STDBOOL_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #if defined(__cplusplus) ||                                                    \
     (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||              \
@@ -23,6 +19,10 @@ extern "C" {
 #include <stdlib.h>
 #endif
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 #if defined(__cplusplus) ||                                                    \
     (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||              \

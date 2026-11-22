@@ -10,10 +10,6 @@
 #ifndef C_STR_SPAN_SPAN_PRIVATE_H
 #define C_STR_SPAN_SPAN_PRIVATE_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #if defined(_MSC_VER) && _MSC_VER < 1600
 #include "c_str_span_stdint.h"
@@ -22,12 +18,15 @@ extern "C" {
 #endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 
 #include "c_str_span_stdbool.h"
-
 #include "c_str_precondition.h"
 #include "c_str_precondition_internal.h"
 #include "c_str_span.h"
 #include "c_str_span_export.h"
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /*#include <azure/core/_az_cfg_prefix.h>*/
 
@@ -103,7 +102,15 @@ AZ_NODISCARD AZ_INLINE bool _az_isfinite(double value) {
          _az_BINARY_VALUE_OF_POSITIVE_INFINITY;
 }
 
-/** @brief Internal doc. */
+/**
+ * @brief Checks if the prefix of \p ref_span matches \p expected and advances
+ * \p ref_span.
+ *
+ * @param[in,out] ref_span Pointer to the source #az_span to inspect and
+ * advance.
+ * @param[in] expected The expected prefix #az_span.
+ * @return #AZ_OK if \p expected matches, or an error code otherwise.
+ */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core
 _az_is_expected_span(az_span *ref_span, az_span expected);
 

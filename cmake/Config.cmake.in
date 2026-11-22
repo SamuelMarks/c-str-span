@@ -1,4 +1,8 @@
-
 @PACKAGE_INIT@
 
-include ( "${CMAKE_CURRENT_LIST_DIR}/c_str_spanTargets.cmake" )
+include("${CMAKE_CURRENT_LIST_DIR}/c_str_spanTargets.cmake")
+
+if (TARGET c_str_span::c_str_span AND NOT TARGET c_str_span)
+    add_library(c_str_span INTERFACE IMPORTED)
+    set_target_properties(c_str_span PROPERTIES INTERFACE_LINK_LIBRARIES "c_str_span::c_str_span")
+endif ()

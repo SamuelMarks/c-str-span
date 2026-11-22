@@ -5,33 +5,6 @@
 #define STR(x) STR_HELPER(x)
 
 /* clang-format off */
-#include "c_str_precondition_internal.h"
-
-#include "c_str_span.h"
-#include "c_str_span_private.h"
-#include "c_str_hex_private.h"
-
-#include "c_str_span_internal.h"
-#include "c_str_span_log.h"
-#include "c_str_span_printf.h"
-
-#if defined(_WIN32) || defined(__WIN32__) || defined(__WINDOWS__)
-#ifdef _WIN64
-#define FAIL_SIZE_T_VAL ((size_t)-1)
-#else
-#define FAIL_SIZE_T_VAL UINT_MAX
-#endif /* _WIN64 */
-#else
-#define FAIL_SIZE_T_VAL ((size_t)-1)
-#endif /* defined(_WIN32) || defined(__WIN32__) || defined(__WINDOWS__) */
-
-#ifdef __cplusplus
-#include <climits>
-#include <cmath>
-#include <cstdarg>
-#include <cstddef>
-#include <cstdint>
-#else
 #if defined(_MSC_VER) && _MSC_VER < 1600
 #include "c_str_span_stdbool.h"
 #include "c_str_span_stdint.h"
@@ -40,17 +13,32 @@
 #endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 #include <limits.h>
 #include <math.h>
+#include <setjmp.h>
 #include <stdarg.h>
 #include <stddef.h>
-#endif /* ! __cplusplus */
-
-#include <greatest.h>
-#include <setjmp.h>
 #include <stdio.h>
-
-#include "test_az_span.h"
 #include <string.h>
+#include <greatest.h>
+
+#include "c_str_precondition_internal.h"
+#include "c_str_span.h"
+#include "c_str_span_private.h"
+#include "c_str_hex_private.h"
+#include "c_str_span_internal.h"
+#include "c_str_span_log.h"
+#include "c_str_span_printf.h"
+#include "test_az_span.h"
 /* clang-format on */
+
+#if defined(_WIN32) || defined(__WIN32__) || defined(__WINDOWS__)
+#ifdef _WIN64
+#define FAIL_SIZE_T_VAL (~(size_t)0)
+#else
+#define FAIL_SIZE_T_VAL UINT_MAX
+#endif /* _WIN64 */
+#else
+#define FAIL_SIZE_T_VAL (~(size_t)0)
+#endif /* defined(_WIN32) || defined(__WIN32__) || defined(__WINDOWS__) */
 
 #define TEST_EXPECT_SUCCESS(exp) ASSERT(az_result_succeeded(exp))
 
@@ -1041,7 +1029,7 @@ TEST az_span_find_embedded_NULLs_success(void) {
 }
 
 TEST az_span_find_capacity_checks_success(void) {
-  uint8_t *buffer = (uint8_t *)"aaaa";
+  uint8_t buffer[] = "aaaa";
 
   {
     size_t out_index;
@@ -1227,7 +1215,7 @@ TEST az_span_test_macro_only_allows_byte_buffers(void) {
   }
 
   {
-    char *p1 = "HELLO";
+    const char *p1 = "HELLO";
     ASSERT_EQ(0, _az_IS_ARRAY(p1));
     ASSERT_EQ(0, _az_IS_BYTE_ARRAY(p1));
   }
@@ -2183,7 +2171,7 @@ TEST az_span_printf_test(void) {
   ASSERT_EQ(AZ_OK, az_span_printf(
                        (const uint8_t *)"%c %d %i %o %u %x %X %e %E %f %F %g "
                                         "%G %a %A %p %s %S %Z %% %n %y\n",
-                       'A', 1, 2, 8, 10u, 0xa, 0xA, 1.0, 1.0, 1.0, 1.0, 1.0,
+                       'A', 1, 2, 8u, 10u, 0xa, 0xA, 1.0, 1.0, 1.0, 1.0, 1.0,
                        1.0, 1.0, 1.0, (void *)NULL, "s", "S", "Z", &n));
 
   /* Test %Q with quotes, backslash, single quote, and regular chars */
@@ -2208,12 +2196,12 @@ TEST az_result_helpers_test(void) {
 
 SUITE(az_core_result_suite) { RUN_TEST(az_result_helpers_test); }
 
+#ifndef AZ_NO_PRECONDITION_CHECKING
 static int g_precondition_failed_called = 0;
 static void test_precondition_failed_callback(void) {
   g_precondition_failed_called++;
 }
 
-#ifndef AZ_NO_PRECONDITION_CHECKING
 TEST az_precondition_callback_test(void) {
   volatile int zero = 0;
   volatile int one = 1;

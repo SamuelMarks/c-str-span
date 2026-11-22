@@ -1,25 +1,3 @@
-/**
- * @file
- *
- * @brief Public API for az_span operations.
- */
-
-#ifndef C_STR_SPAN_STR_SPAN_H
-#define C_STR_SPAN_STR_SPAN_H
-
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
-/* clang-format off */
-#if defined(_MSC_VER) && _MSC_VER < 1600
-#include "c_str_span_stdint.h"
-#else
-#include <stdint.h>
-#endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
-
-#include "c_str_span_stdbool.h"
-
 /* Copyright (c) Microsoft Corporation. All rights reserved.
  * SPDX-License-Identifier: MIT
  * Copyright (c) Offscale.io. All rights reserved.
@@ -29,7 +7,9 @@ extern "C" {
 /**
  * @file
  *
- * @brief An #az_span represents a contiguous byte buffer and is used for string
+ * @brief Public API for az_span operations.
+ *
+ * An #az_span represents a contiguous byte buffer and is used for string
  * manipulations, HTTP requests/responses, reading/writing JSON payloads, and
  * more.
  *
@@ -40,15 +20,27 @@ extern "C" {
  * the SDK which would break your code.
  */
 
-/*#include <azure/core/int.h>*/
+#ifndef C_STR_SPAN_STR_SPAN_H
+#define C_STR_SPAN_STR_SPAN_H
 
+/* clang-format off */
+#if defined(_MSC_VER) && _MSC_VER < 1600
+#include "c_str_span_stdint.h"
+#else
+#include <stdint.h>
+#endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 
+#include <string.h>
 
+#include "c_str_span_stdbool.h"
 #include "c_str_result.h"
 #include "c_str_span_export.h"
 #include "c_str_span_types.h"
-#include <string.h>
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /*#include <azure/core/_az_cfg_prefix.h>*/
 
@@ -62,9 +54,13 @@ typedef struct {
    * @brief Internal implementation details.
    */
   struct {
+    /** @brief Pointer to the start of the byte buffer. */
     uint8_t *ptr;
+    /** @brief Size of the byte buffer in bytes. */
     size_t size; /* size must be >= 0 */
-  } _internal;
+  }
+  /** @brief Internal storage field. */
+  _internal;
 } az_span;
 
 /********************************  SPAN GETTERS */
@@ -136,7 +132,8 @@ extern C_STR_SPAN_EXPORT AZ_NODISCARD az_span az_span_create(uint8_t *ptr,
 /* Returns 0 for anything that is not an array (for example any arbitrary
  * pointer). */
 /** @brief Internal doc. */
-#define _az_IS_ARRAY(array) (((void *)&(array)) == ((void *)(&(array)[0])))
+#define _az_IS_ARRAY(array)                                                    \
+  (((const void *)&(array)) == ((const void *)(&(array)[0])))
 
 /* Returns 1 if the element size of the array is 1 (which is only true for byte
  * arrays such as */
@@ -167,6 +164,8 @@ extern C_STR_SPAN_EXPORT AZ_NODISCARD az_span az_span_create(uint8_t *ptr,
 
 /**
  * @brief An empty #az_span.
+ *
+ * @return An empty #az_span with size 0.
  *
  * @remark There is no guarantee that the pointer backing this span will be
  * `NULL` and the caller shouldn't rely on it. However, the size will be 0.
@@ -299,6 +298,9 @@ az_span_is_content_equal_ignoring_case(az_span span1, az_span span2);
  * @param[in] source The #az_span containing the not-0-terminated string to copy
  into \p destination.
  *
+ * @return #AZ_OK on success, or #AZ_ERROR_NOT_ENOUGH_SPACE if \p
+ * destination_max_size is too small.
+ *
  * @remarks The buffer referred to by \p destination must have a size that is at
  least 1 byte bigger
  * than the \p source #az_span for the \p destination string to be
@@ -316,13 +318,11 @@ az_span_to_str(char *destination, size_t destination_max_size, az_span source);
  * @param[in] source The #az_span with the content to be searched on.
  * @param[in] target The #az_span containing the tokens to be searched within \p
  * source.
+ * @param[out] out_index Receives the zero-based index of \p target in \p
+ * source when found.
  *
- * @return The position of \p target in \p source if \p source contains the \p
- * target within it.
- * @retval 0 \p target is empty (if its size is equal zero).
- * @retval -1 \p target is not found in `source` OR \p source is empty (if its
- * size is zero) and \p target is non-empty.
- * @retval >=0 The position of \p target in \p source.
+ * @return #AZ_OK if \p target is found (or empty), or #AZ_ERROR_ITEM_NOT_FOUND
+ * otherwise.
  */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core
 az_span_find(az_span source, az_span target, size_t *out_index);

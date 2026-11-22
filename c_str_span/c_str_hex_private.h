@@ -10,10 +10,6 @@
 #ifndef C_STR_SPAN_HEX_PRIVATE_H
 #define C_STR_SPAN_HEX_PRIVATE_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #if defined(_MSC_VER) && _MSC_VER < 1600
 #include "c_str_span_stdint.h"
@@ -25,6 +21,10 @@ extern "C" {
 
 #include "c_str_span_types.h"
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 /*#include <azure/core/_az_cfg_prefix.h>*/
 

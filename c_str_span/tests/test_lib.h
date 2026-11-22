@@ -1,10 +1,6 @@
 #ifndef C_STR_SPAN_TEST_LIB_H
 #define C_STR_SPAN_TEST_LIB_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #include <c_str_span_configure.h>
 
@@ -14,6 +10,10 @@ extern "C" {
 
 #include <c_str_span.h>
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 TEST x_lib_should_be(void) {
   uint8_t buf[16];

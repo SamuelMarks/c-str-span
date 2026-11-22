@@ -1,16 +1,16 @@
 #ifndef C_STR_SPAN_CRT_MOCK_H
 #define C_STR_SPAN_CRT_MOCK_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 /* clang-format on */
+
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
 
 #if defined(_MSC_VER)
 extern int g_mock_memcpy_s_fail;
@@ -37,12 +37,17 @@ extern int g_mock_vfprintf_fail;
 extern void *mock_memcpy(void *dest, const void *src, size_t n);
 extern void *mock_memmove(void *dest, const void *src, size_t n);
 #if defined(__GNUC__) || defined(__clang__)
+#if defined(__MINGW_PRINTF_FORMAT)
+#define C_STR_SPAN_MOCK_PRINTF_FMT __MINGW_PRINTF_FORMAT
+#else
+#define C_STR_SPAN_MOCK_PRINTF_FMT printf
+#endif
 extern int mock_sprintf(char *str, const char *format, ...)
-    __attribute__((format(printf, 2, 3)));
+    __attribute__((format(C_STR_SPAN_MOCK_PRINTF_FMT, 2, 3)));
 extern int mock_fprintf(FILE *stream, const char *format, ...)
-    __attribute__((format(printf, 2, 3)));
+    __attribute__((format(C_STR_SPAN_MOCK_PRINTF_FMT, 2, 3)));
 extern int mock_vfprintf(FILE *stream, const char *format, va_list arg)
-    __attribute__((format(printf, 2, 0)));
+    __attribute__((format(C_STR_SPAN_MOCK_PRINTF_FMT, 2, 0)));
 #else
 extern int mock_sprintf(char *str, const char *format, ...);
 extern int mock_fprintf(FILE *stream, const char *format, ...);

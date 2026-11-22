@@ -32,10 +32,6 @@
 #ifndef C_STR_SPAN_PRECONDITION_INTERNAL_H
 #define C_STR_SPAN_PRECONDITION_INTERNAL_H
 
-#ifdef __cplusplus
-extern "C" {
-#endif /* __cplusplus */
-
 /* clang-format off */
 #if defined(_MSC_VER) && _MSC_VER < 1600
 #include "c_str_span_stdint.h"
@@ -43,19 +39,25 @@ extern "C" {
 #include <stdint.h>
 #endif /* defined(_MSC_VER) && _MSC_VER < 1600 */
 
-#include "c_str_span_stdbool.h"
-
-#include "c_str_span.h"
-
-
 #include <stddef.h>
 
+#include "c_str_span_stdbool.h"
+#include "c_str_span.h"
 #include "c_str_precondition.h"
 #include "c_str_span_export.h"
 /* clang-format on */
 
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
+
 /*#include <azure/core/_az_cfg_prefix.h>*/
 
+/**
+ * @brief Returns the currently registered precondition failure callback.
+ *
+ * @return The active #az_precondition_failed_fn callback.
+ */
 extern C_STR_SPAN_EXPORT az_precondition_failed_fn
 az_precondition_failed_get_callback(void);
 
@@ -74,7 +76,7 @@ az_precondition_failed_get_callback(void);
 /* For more info, see */
 /* https://docs.microsoft.com/windows-hardware/drivers/devtest/using-the--analysis-assume-function-to-suppress-false-defects
  */
-#if _MSC_VER >= 1920
+#if defined(_MSC_VER) && _MSC_VER >= 1920
 /** @brief Internal doc. */
 #define _az_ANALYSIS_ASSUME(statement) __analysis_assume(statement)
 #else
@@ -105,6 +107,15 @@ az_precondition_failed_get_callback(void);
 /** @brief Internal doc. */
 #define _az_PRECONDITION_IS_NULL(arg) _az_PRECONDITION((arg) == NULL)
 
+/**
+ * @brief Validates that \p span has a valid pointer and size at least \p
+ * min_size.
+ *
+ * @param[in] span The #az_span to validate.
+ * @param[in] min_size Minimum required span size in bytes.
+ * @param[in] null_is_valid Whether a NULL pointer is valid when size is 0.
+ * @return `true` if \p span is valid, `false` otherwise.
+ */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD bool
 _az_span_is_valid(az_span span, size_t min_size, bool null_is_valid);
 
