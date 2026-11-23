@@ -68,3 +68,22 @@ bool _az_span_is_valid(az_span span, size_t min_size, bool null_is_valid) {
 
   return result && min_size <= span_size;
 }
+
+/**
+ * @brief Determines whether two #az_span instances overlap in memory.
+ *
+ * @param[in] a The first #az_span to check.
+ * @param[in] b The second #az_span to check.
+ * @return `true` if \p a and \p b overlap, `false` otherwise.
+ */
+bool _az_span_overlap(az_span a, az_span b) {
+  uintptr_t const a_ptr = (uintptr_t)az_span_ptr(a);
+  uintptr_t const b_ptr = (uintptr_t)az_span_ptr(b);
+
+  if (a_ptr == 0 || b_ptr == 0) {
+    return false;
+  }
+
+  return a_ptr <= b_ptr ? (a_ptr + az_span_size(a) > b_ptr)
+                        : (b_ptr + az_span_size(b) > a_ptr);
+}

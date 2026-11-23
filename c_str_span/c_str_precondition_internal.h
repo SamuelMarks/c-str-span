@@ -123,13 +123,15 @@ _az_span_is_valid(az_span span, size_t min_size, bool null_is_valid);
 #define _az_PRECONDITION_VALID_SPAN(span, min_size, null_is_valid)             \
   _az_PRECONDITION(_az_span_is_valid(span, min_size, null_is_valid))
 
-/** @brief Internal doc. */
-#define _az_span_overlap(a, b)                                                 \
-  (az_span_ptr(a) == 0 || az_span_ptr(b) == 0                                  \
-       ? false                                                                 \
-       : (az_span_ptr(a) <= az_span_ptr(b)                                     \
-              ? (az_span_ptr(a) + az_span_size(a) > az_span_ptr(b))            \
-              : (az_span_ptr(b) + az_span_size(b) > az_span_ptr(a))))
+/**
+ * @brief Determines whether two #az_span instances overlap in memory.
+ *
+ * @param[in] a The first #az_span to check.
+ * @param[in] b The second #az_span to check.
+ * @return `true` if \p a and \p b overlap, `false` otherwise.
+ */
+extern C_STR_SPAN_EXPORT AZ_NODISCARD bool _az_span_overlap(az_span a,
+                                                            az_span b);
 
 /** @brief Internal doc. */
 #define _az_PRECONDITION_NO_OVERLAP_SPANS(a, b)                                \

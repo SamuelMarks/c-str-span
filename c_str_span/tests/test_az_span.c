@@ -1821,59 +1821,53 @@ TEST test_az_span_overlap(void) {
   volatile uintptr_t ptr15 = 15;
   volatile uintptr_t ptr20 = 20;
   volatile uintptr_t ptr30 = 30;
+  uint8_t *p0;
+  uint8_t *p5;
+  uint8_t *p10;
+  uint8_t *p12;
+  uint8_t *p15;
+  uint8_t *p20;
+  uint8_t *p30;
 
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr0, 10),
-                            az_span_create((uint8_t *)ptr20, 10))));
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                            az_span_create((uint8_t *)ptr0, 10))));
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr0, 10),
-                            az_span_create((uint8_t *)ptr0, 10))));
+  p0 = (uint8_t *)ptr0;
+  p5 = (uint8_t *)ptr5;
+  p10 = (uint8_t *)ptr10;
+  p12 = (uint8_t *)ptr12;
+  p15 = (uint8_t *)ptr15;
+  p20 = (uint8_t *)ptr20;
+  p30 = (uint8_t *)ptr30;
 
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                            az_span_create((uint8_t *)ptr30, 10))));
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr30, 10),
-                            az_span_create((uint8_t *)ptr10, 10))));
+  ASSERT(!(_az_span_overlap(az_span_create(p0, 10), az_span_create(p20, 10))));
+  ASSERT(!(_az_span_overlap(az_span_create(p10, 10), az_span_create(p0, 10))));
+  ASSERT(!(_az_span_overlap(az_span_create(p0, 10), az_span_create(p0, 10))));
 
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                            az_span_create((uint8_t *)ptr20, 10))));
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr20, 10),
-                            az_span_create((uint8_t *)ptr10, 10))));
+  ASSERT(!(_az_span_overlap(az_span_create(p10, 10), az_span_create(p30, 10))));
+  ASSERT(!(_az_span_overlap(az_span_create(p30, 10), az_span_create(p10, 10))));
 
-  ASSERT(!(_az_span_overlap(az_span_create((uint8_t *)ptr10, 0),
-                            az_span_create((uint8_t *)ptr10, 0))));
+  ASSERT(!(_az_span_overlap(az_span_create(p10, 10), az_span_create(p20, 10))));
+  ASSERT(!(_az_span_overlap(az_span_create(p20, 10), az_span_create(p10, 10))));
 
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                          az_span_create((uint8_t *)ptr15, 0)));
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr15, 0),
-                          az_span_create((uint8_t *)ptr10, 10)));
+  ASSERT(!(_az_span_overlap(az_span_create(p10, 0), az_span_create(p10, 0))));
 
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                          az_span_create((uint8_t *)ptr10, 15)));
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 15),
-                          az_span_create((uint8_t *)ptr10, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p10, 10), az_span_create(p15, 0)));
+  ASSERT(_az_span_overlap(az_span_create(p15, 0), az_span_create(p10, 10)));
 
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr15, 10),
-                          az_span_create((uint8_t *)ptr10, 15)));
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 15),
-                          az_span_create((uint8_t *)ptr15, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p10, 10), az_span_create(p10, 15)));
+  ASSERT(_az_span_overlap(az_span_create(p10, 15), az_span_create(p10, 10)));
 
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                          az_span_create((uint8_t *)ptr5, 10)));
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr5, 10),
-                          az_span_create((uint8_t *)ptr10, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p15, 10), az_span_create(p10, 15)));
+  ASSERT(_az_span_overlap(az_span_create(p10, 15), az_span_create(p15, 10)));
 
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                          az_span_create((uint8_t *)ptr10, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p10, 10), az_span_create(p5, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p5, 10), az_span_create(p10, 10)));
 
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                          az_span_create((uint8_t *)ptr15, 10)));
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr15, 10),
-                          az_span_create((uint8_t *)ptr10, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p10, 10), az_span_create(p10, 10)));
 
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr10, 10),
-                          az_span_create((uint8_t *)ptr12, 5)));
-  ASSERT(_az_span_overlap(az_span_create((uint8_t *)ptr12, 5),
-                          az_span_create((uint8_t *)ptr10, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p10, 10), az_span_create(p15, 10)));
+  ASSERT(_az_span_overlap(az_span_create(p15, 10), az_span_create(p10, 10)));
+
+  ASSERT(_az_span_overlap(az_span_create(p10, 10), az_span_create(p12, 5)));
+  ASSERT(_az_span_overlap(az_span_create(p12, 5), az_span_create(p10, 10)));
   PASS();
 }
 
@@ -2205,6 +2199,7 @@ static void test_precondition_failed_callback(void) {
 TEST az_precondition_callback_test(void) {
   volatile int zero = 0;
   volatile int one = 1;
+  volatile int another_one = 1;
   az_precondition_failed_fn original = az_precondition_failed_get_callback();
   az_precondition_failed_set_callback(test_precondition_failed_callback);
 
@@ -2212,7 +2207,7 @@ TEST az_precondition_callback_test(void) {
   _az_PRECONDITION(one == zero);
   ASSERT_EQ(1, g_precondition_failed_called);
 
-  _az_PRECONDITION(one == one);
+  _az_PRECONDITION(one == another_one);
   ASSERT_EQ(1, g_precondition_failed_called);
 
   {
