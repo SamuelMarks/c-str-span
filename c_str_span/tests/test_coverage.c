@@ -125,8 +125,12 @@ TEST test_az_span_dtoa_special_cases(void) {
   /* fractional_digits > 15 capped to 15 */
   ASSERT_EQ(AZ_OK, az_span_dtoa(dest, 0.1, 20, &out));
 
-  /* Value too small (negative) */
+  /* Value too small (negative): must not write '-' or advance out */
+  buf[0] = 'Z';
+  out = az_span_empty();
   ASSERT_EQ(AZ_ERROR_NOT_SUPPORTED, az_span_dtoa(dest, -1e17, 2, &out));
+  ASSERT_EQ('Z', buf[0]);
+  ASSERT_EQ(64, az_span_size(out));
 
   PASS();
 }
@@ -250,6 +254,7 @@ TEST test_az_is_expected_span_fail(void) {
 }
 
 TEST test_c_str_span_log_debug(void) {
+  ASSERT_EQ(AZ_ERROR_ARG, c_str_span_log_debug(NULL));
   ASSERT_EQ(AZ_OK, c_str_span_log_debug("Test %d\n", 1));
   PASS();
 }
@@ -326,6 +331,14 @@ TEST test_all_errors(void) {
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_dtoa(b, 1.2, 2, &rem));
   b = az_span_create(buffer, 3);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_dtoa(b, 1.2, 2, &rem));
+  b = az_span_create(buffer, 0);
+  ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_dtoa(b, 0.0, 2, &rem));
+  ASSERT_EQ(0, az_span_size(rem));
+  buffer[0] = 'Z';
+  b = az_span_create(buffer, 1);
+  ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_dtoa(b, 12.0, 2, &rem));
+  ASSERT_EQ(0, buffer[0]);
+  ASSERT_EQ(1, az_span_size(rem));
   PASS();
 }
 
@@ -494,9 +507,7 @@ double mock_modf(double x, double *intpart) {
 #define modf mock_modf
 
 static void mock_reset_cb(void *data) {
-  if (data != NULL) {
-    *(int *)data = 0;
-  }
+  *(int *)data = 0;
 #if defined(_MSC_VER)
   g_mock_memcpy_s_fail = 0;
   g_mock_memmove_s_fail = 0;
@@ -543,8 +554,12 @@ TEST test_mock_failures(void) {
 
   /* 1. modf failure */
   g_mock_modf_fail = 1;
+  buffer[0] = 'Z';
+  rem = az_span_empty();
   b = az_span_create(buffer, 100);
   ASSERT_EQ(AZ_ERROR_ARG, az_span_dtoa(b, 1.23, 2, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  ASSERT_EQ(0, buffer[0]);
   g_mock_modf_fail = 0;
   g_mock_modf_call_count = 0;
 
@@ -555,10 +570,18 @@ TEST test_mock_failures(void) {
   g_mock_sprintf_fail = 1;
 #endif
   b = az_span_create(buffer, 100);
+  rem = az_span_empty();
   ASSERT_EQ(AZ_ERROR_ARG, az_span_i64toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  rem = az_span_empty();
   ASSERT_EQ(AZ_ERROR_ARG, az_span_u64toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  rem = az_span_empty();
   ASSERT_EQ(AZ_ERROR_ARG, az_span_i32toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  rem = az_span_empty();
   ASSERT_EQ(AZ_ERROR_ARG, az_span_u32toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
 #if defined(_MSC_VER)
   g_mock_sprintf_s_fail = 0;
 #else
@@ -577,8 +600,9 @@ TEST test_mock_failures(void) {
 #endif
   b = az_span_create(buffer, 100);
   {
-    double out_val;
+    double out_val = 99.0;
     ASSERT_EQ(AZ_ERROR_ARG, az_span_atod(AZ_SPAN_FROM_STR("1.23"), &out_val));
+    ASSERT(out_val == 99.0);
   }
 #if defined(_MSC_VER)
   g_mock_memcpy_s_fail = 0;
@@ -593,7 +617,9 @@ TEST test_mock_failures(void) {
   g_mock_memmove_fail = 1;
 #endif
   b = az_span_create(buffer, 100);
+  rem = az_span_empty();
   ASSERT_EQ(AZ_ERROR_ARG, az_span_copy(b, AZ_SPAN_FROM_STR("123"), &rem));
+  ASSERT_EQ(100, az_span_size(rem));
 #if defined(_MSC_VER)
   g_mock_memmove_s_fail = 0;
 #else
@@ -799,8 +825,8 @@ TEST test_az_span_allocator_oom(void) {
 }
 
 SUITE(coverage_suite) {
-  SET_SETUP(mock_reset_cb, NULL);
-  SET_TEARDOWN(mock_reset_cb, NULL);
+  SET_SETUP(mock_reset_cb, &g_mock_fputc_fail);
+  SET_TEARDOWN(mock_reset_cb, &g_mock_fputc_fail);
   printf("1\n");
   RUN_TEST(test_all_errors);
   RUN_TEST(test_c_str_span_log_debug);

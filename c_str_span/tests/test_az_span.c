@@ -492,13 +492,17 @@ TEST az_span_atod_test(void) {
   ASSERT_EQ(AZ_OK, az_span_atod(AZ_SPAN_FROM_STR("-0"), &value));
   ASSERT(value == 0);
 
-  /* Failure cases to cover branches */
+  /* Failure cases to cover branches and ensure out_number is preserved */
+  value = 42.5;
   ASSERT_EQ(AZ_ERROR_UNEXPECTED_CHAR,
             az_span_atod(AZ_SPAN_FROM_STR("1.23abc"), &value));
+  ASSERT(value == 42.5);
   ASSERT_EQ(AZ_ERROR_UNEXPECTED_CHAR,
             az_span_atod(AZ_SPAN_FROM_STR("abc"), &value));
+  ASSERT(value == 42.5);
   ASSERT_EQ(AZ_ERROR_UNEXPECTED_CHAR,
             az_span_atod(AZ_SPAN_FROM_STR("1e400"), &value)); /* Infinity */
+  ASSERT(value == 42.5);
   ASSERT_EQ(AZ_OK, az_span_atod(AZ_SPAN_FROM_STR("0.0"), &value));
   ASSERT(value == 0);
   ASSERT_EQ(AZ_OK, az_span_atod(AZ_SPAN_FROM_STR("1"), &value));
@@ -1687,6 +1691,17 @@ TEST az_span_dtoa_overflow_fails(void) {
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE,
             az_span_dtoa(az_span_slice(buff, 0, 0), 1e-300, 15, &o));
 
+  /* Verify partial writes are scrubbed and out_span is restored on failure */
+  memset(raw_buffer, 'X', sizeof(raw_buffer));
+  o = az_span_empty();
+  ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE,
+            az_span_dtoa(az_span_slice(buff, 0, 2), -1.23, 2, &o));
+  ASSERT_EQ(2, az_span_size(o));
+  ASSERT_EQ(az_span_ptr(buff), az_span_ptr(o));
+  ASSERT_EQ(0, raw_buffer[0]);
+  ASSERT_EQ(0, raw_buffer[1]);
+  ASSERT_EQ('X', raw_buffer[2]);
+
   PASS();
 }
 
@@ -1707,6 +1722,8 @@ TEST az_span_dtoa_too_large(void) {
             az_span_dtoa(buff, 2147483647 * (double)4294967298.0, 15, &o));
   ASSERT_EQ(AZ_ERROR_NOT_SUPPORTED,
             az_span_dtoa(buff, -2147483647 * (double)4294967298.0, 15, &o));
+  ASSERT_EQ(0, raw_buffer[0]);
+  ASSERT_EQ(sizeof(raw_buffer), az_span_size(o));
   ASSERT_EQ(AZ_ERROR_NOT_SUPPORTED,
             az_span_dtoa(buff, (double)1844674407370955100.0, 15, &o));
   ASSERT_EQ(AZ_ERROR_NOT_SUPPORTED,
@@ -2192,6 +2209,7 @@ SUITE(az_core_result_suite) { RUN_TEST(az_result_helpers_test); }
 
 #ifndef AZ_NO_PRECONDITION_CHECKING
 static int g_precondition_failed_called = 0;
+static az_precondition_failed_fn g_saved_precondition_callback = NULL;
 static void test_precondition_failed_callback(void) {
   g_precondition_failed_called++;
 }
@@ -2395,10 +2413,24 @@ TEST test_preconditions_coverage(void) {
   az_precondition_failed_set_callback(original);
   PASS();
 }
+
+static void precondition_setup_cb(void *data) {
+  *(int *)data = 0;
+  g_precondition_expected = 0;
+  g_saved_precondition_callback = az_precondition_failed_get_callback();
+}
+
+static void precondition_teardown_cb(void *data) {
+  *(int *)data = 0;
+  g_precondition_expected = 0;
+  az_precondition_failed_set_callback(g_saved_precondition_callback);
+}
 #endif
 
 SUITE(az_core_precondition_suite) {
 #ifndef AZ_NO_PRECONDITION_CHECKING
+  SET_SETUP(precondition_setup_cb, &g_precondition_failed_called);
+  SET_TEARDOWN(precondition_teardown_cb, &g_precondition_failed_called);
   RUN_TEST(az_precondition_callback_test);
   RUN_TEST(test_preconditions_coverage);
 #endif
@@ -2442,6 +2474,10 @@ TEST az_span_internal_helpers_test(void) {
 }
 
 SUITE(az_core_internal_suite) {
+#ifndef AZ_NO_PRECONDITION_CHECKING
+  SET_SETUP(precondition_setup_cb, &g_precondition_failed_called);
+  SET_TEARDOWN(precondition_teardown_cb, &g_precondition_failed_called);
+#endif
   RUN_TEST(az_hex_helpers_test);
   RUN_TEST(az_span_internal_helpers_test);
 }

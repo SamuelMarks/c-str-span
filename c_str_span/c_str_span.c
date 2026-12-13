@@ -37,35 +37,39 @@ C_STR_SPAN_EXPORT enum az_result_core c_str_span_log_debug(const char *fmt, ...)
 C_STR_SPAN_EXPORT enum az_result_core c_str_span_log_debug(const char *fmt,
                                                            ...) {
   enum az_result_core rc = AZ_OK;
+  if (fmt == NULL) {
+    return AZ_ERROR_ARG;
+  }
 #ifdef DEBUG
-  va_list args;
-  int frc = 0;
-  va_start(args, fmt);
+  {
+    va_list args;
+    int frc = 0;
+    va_start(args, fmt);
 #if defined(_MSC_VER)
-  frc = fprintf_s(stderr, "[DEBUG] ");
-  if (frc < 0) {
-    rc = AZ_ERROR_ARG;
-  } else {
+    frc = fprintf_s(stderr, "[DEBUG] ");
+    if (frc < 0) {
+      rc = AZ_ERROR_ARG;
+      goto cleanup;
+    }
     frc = vfprintf_s(stderr, fmt, args);
     if (frc < 0) {
       rc = AZ_ERROR_ARG;
+      goto cleanup;
     }
-  }
 #else
-  frc = fprintf(stderr, "[DEBUG] ");
-  if (frc < 0) {
-    rc = AZ_ERROR_ARG;
-  } else {
+    frc = fprintf(stderr, "[DEBUG] ");
+    if (frc < 0) {
+      rc = AZ_ERROR_ARG;
+      goto cleanup;
+    }
     frc = vfprintf(stderr, fmt, args);
     if (frc < 0) {
       rc = AZ_ERROR_ARG;
+      goto cleanup;
     }
-  }
 #endif
-  va_end(args);
-#else
-  if (fmt == NULL) {
-    rc = AZ_ERROR_ARG;
+  cleanup:
+    va_end(args);
   }
 #endif
   return rc;
@@ -207,17 +211,7 @@ AZ_NODISCARD enum az_result_core az_span_atou64(az_span source,
 
     if (span_size < 1) {
       rc = AZ_ERROR_UNEXPECTED_CHAR;
-      {
-        char err_buf[256];
-        enum az_result_core log_rc;
-        err_buf[0] = '\0';
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-        if (log_rc != AZ_OK) {
-          rc = log_rc;
-        }
-      }
-      return rc;
+      goto cleanup;
     }
 
     {
@@ -232,18 +226,7 @@ AZ_NODISCARD enum az_result_core az_span_atou64(az_span source,
          * The loop below checks that it must be a digit. */
         if (next_byte != '+' || span_size < 2) {
           rc = AZ_ERROR_UNEXPECTED_CHAR;
-          {
-            char err_buf[256];
-            enum az_result_core log_rc;
-            err_buf[0] = '\0';
-            log_rc =
-                LOG_DEBUG("Error %d: %s\n", rc,
-                          C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-            if (log_rc != AZ_OK) {
-              rc = log_rc;
-            }
-          }
-          return rc;
+          goto cleanup;
         }
         starting_index++;
       }
@@ -255,18 +238,7 @@ AZ_NODISCARD enum az_result_core az_span_atou64(az_span source,
           next_byte = source_ptr[i];
           if (!isdigit(next_byte)) {
             rc = AZ_ERROR_UNEXPECTED_CHAR;
-            {
-              char err_buf[256];
-              enum az_result_core log_rc;
-              err_buf[0] = '\0';
-              log_rc =
-                  LOG_DEBUG("Error %d: %s\n", rc,
-                            C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-              if (log_rc != AZ_OK) {
-                rc = log_rc;
-              }
-            }
-            return rc;
+            goto cleanup;
           }
           {
             uint64_t const d = (uint64_t)next_byte - '0';
@@ -276,18 +248,7 @@ AZ_NODISCARD enum az_result_core az_span_atou64(az_span source,
              * value * 10 + d > (~((uint64_t)0)). */
             if (((~((uint64_t)0)) - d) / _az_NUMBER_OF_DECIMAL_VALUES < value) {
               rc = AZ_ERROR_UNEXPECTED_CHAR;
-              {
-                char err_buf[256];
-                enum az_result_core log_rc;
-                err_buf[0] = '\0';
-                log_rc = LOG_DEBUG(
-                    "Error %d: %s\n", rc,
-                    C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-                if (log_rc != AZ_OK) {
-                  rc = log_rc;
-                }
-              }
-              return rc;
+              goto cleanup;
             }
 
             value = value * _az_NUMBER_OF_DECIMAL_VALUES + d;
@@ -298,7 +259,10 @@ AZ_NODISCARD enum az_result_core az_span_atou64(az_span source,
       }
     }
   }
-  return AZ_OK;
+
+cleanup:
+  _az_LOG_IF_FAILED(rc);
+  return rc;
 }
 
 AZ_NODISCARD enum az_result_core az_span_atou32(az_span source,
@@ -313,17 +277,7 @@ AZ_NODISCARD enum az_result_core az_span_atou32(az_span source,
 
     if (span_size < 1) {
       rc = AZ_ERROR_UNEXPECTED_CHAR;
-      {
-        char err_buf[256];
-        enum az_result_core log_rc;
-        err_buf[0] = '\0';
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-        if (log_rc != AZ_OK) {
-          rc = log_rc;
-        }
-      }
-      return rc;
+      goto cleanup;
     }
 
     {
@@ -338,18 +292,7 @@ AZ_NODISCARD enum az_result_core az_span_atou32(az_span source,
          * The loop below checks that it must be a digit. */
         if (next_byte != '+' || span_size < 2) {
           rc = AZ_ERROR_UNEXPECTED_CHAR;
-          {
-            char err_buf[256];
-            enum az_result_core log_rc;
-            err_buf[0] = '\0';
-            log_rc =
-                LOG_DEBUG("Error %d: %s\n", rc,
-                          C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-            if (log_rc != AZ_OK) {
-              rc = log_rc;
-            }
-          }
-          return rc;
+          goto cleanup;
         }
         starting_index++;
       }
@@ -361,18 +304,7 @@ AZ_NODISCARD enum az_result_core az_span_atou32(az_span source,
           next_byte = source_ptr[i];
           if (!isdigit(next_byte)) {
             rc = AZ_ERROR_UNEXPECTED_CHAR;
-            {
-              char err_buf[256];
-              enum az_result_core log_rc;
-              err_buf[0] = '\0';
-              log_rc =
-                  LOG_DEBUG("Error %d: %s\n", rc,
-                            C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-              if (log_rc != AZ_OK) {
-                rc = log_rc;
-              }
-            }
-            return rc;
+            goto cleanup;
           }
           {
             uint32_t const d = (uint32_t)next_byte - '0';
@@ -382,18 +314,7 @@ AZ_NODISCARD enum az_result_core az_span_atou32(az_span source,
              * value * 10 + d > UINT32_MAX. */
             if ((UINT32_MAX - d) / _az_NUMBER_OF_DECIMAL_VALUES < value) {
               rc = AZ_ERROR_UNEXPECTED_CHAR;
-              {
-                char err_buf[256];
-                enum az_result_core log_rc;
-                err_buf[0] = '\0';
-                log_rc = LOG_DEBUG(
-                    "Error %d: %s\n", rc,
-                    C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-                if (log_rc != AZ_OK) {
-                  rc = log_rc;
-                }
-              }
-              return rc;
+              goto cleanup;
             }
 
             value = value * _az_NUMBER_OF_DECIMAL_VALUES + d;
@@ -404,7 +325,10 @@ AZ_NODISCARD enum az_result_core az_span_atou32(az_span source,
       }
     }
   }
-  return AZ_OK;
+
+cleanup:
+  _az_LOG_IF_FAILED(rc);
+  return rc;
 }
 
 AZ_NODISCARD enum az_result_core az_span_atoi64(az_span source,
@@ -419,17 +343,7 @@ AZ_NODISCARD enum az_result_core az_span_atoi64(az_span source,
 
     if (span_size < 1) {
       rc = AZ_ERROR_UNEXPECTED_CHAR;
-      {
-        char err_buf[256];
-        enum az_result_core log_rc;
-        err_buf[0] = '\0';
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-        if (log_rc != AZ_OK) {
-          rc = log_rc;
-        }
-      }
-      return rc;
+      goto cleanup;
     }
 
     { /* If the first character is not a digit, - sign, or an optional + sign,
@@ -445,35 +359,13 @@ AZ_NODISCARD enum az_result_core az_span_atoi64(az_span source,
         if (next_byte != '+') {
           if (next_byte != '-') {
             rc = AZ_ERROR_UNEXPECTED_CHAR;
-            {
-              char err_buf[256];
-              enum az_result_core log_rc;
-              err_buf[0] = '\0';
-              log_rc =
-                  LOG_DEBUG("Error %d: %s\n", rc,
-                            C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-              if (log_rc != AZ_OK) {
-                rc = log_rc;
-              }
-            }
-            return rc;
+            goto cleanup;
           }
           sign = -1;
         }
         if (span_size < 2) {
           rc = AZ_ERROR_UNEXPECTED_CHAR;
-          {
-            char err_buf[256];
-            enum az_result_core log_rc;
-            err_buf[0] = '\0';
-            log_rc =
-                LOG_DEBUG("Error %d: %s\n", rc,
-                          C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-            if (log_rc != AZ_OK) {
-              rc = log_rc;
-            }
-          }
-          return rc;
+          goto cleanup;
         }
         starting_index++;
       }
@@ -494,18 +386,7 @@ AZ_NODISCARD enum az_result_core az_span_atoi64(az_span source,
             next_byte = source_ptr[i];
             if (!isdigit(next_byte)) {
               rc = AZ_ERROR_UNEXPECTED_CHAR;
-              {
-                char err_buf[256];
-                enum az_result_core log_rc;
-                err_buf[0] = '\0';
-                log_rc = LOG_DEBUG(
-                    "Error %d: %s\n", rc,
-                    C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-                if (log_rc != AZ_OK) {
-                  rc = log_rc;
-                }
-              }
-              return rc;
+              goto cleanup;
             }
             {
               uint64_t const d = (uint64_t)next_byte - '0';
@@ -520,18 +401,7 @@ AZ_NODISCARD enum az_result_core az_span_atoi64(az_span source,
                       _az_NUMBER_OF_DECIMAL_VALUES <
                   value) {
                 rc = AZ_ERROR_UNEXPECTED_CHAR;
-                {
-                  char err_buf[256];
-                  enum az_result_core log_rc;
-                  err_buf[0] = '\0';
-                  log_rc = LOG_DEBUG(
-                      "Error %d: %s\n", rc,
-                      C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-                  if (log_rc != AZ_OK) {
-                    rc = log_rc;
-                  }
-                }
-                return rc;
+                goto cleanup;
               }
 
               value = value * _az_NUMBER_OF_DECIMAL_VALUES + d;
@@ -543,7 +413,10 @@ AZ_NODISCARD enum az_result_core az_span_atoi64(az_span source,
       }
     }
   }
-  return AZ_OK;
+
+cleanup:
+  _az_LOG_IF_FAILED(rc);
+  return rc;
 }
 
 AZ_NODISCARD enum az_result_core az_span_atoi32(az_span source,
@@ -558,17 +431,7 @@ AZ_NODISCARD enum az_result_core az_span_atoi32(az_span source,
 
     if (span_size < 1) {
       rc = AZ_ERROR_UNEXPECTED_CHAR;
-      {
-        char err_buf[256];
-        enum az_result_core log_rc;
-        err_buf[0] = '\0';
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-        if (log_rc != AZ_OK) {
-          rc = log_rc;
-        }
-      }
-      return rc;
+      goto cleanup;
     }
 
     { /* If the first character is not a digit, - sign, or an optional + sign,
@@ -584,35 +447,13 @@ AZ_NODISCARD enum az_result_core az_span_atoi32(az_span source,
         if (next_byte != '+') {
           if (next_byte != '-') {
             rc = AZ_ERROR_UNEXPECTED_CHAR;
-            {
-              char err_buf[256];
-              enum az_result_core log_rc;
-              err_buf[0] = '\0';
-              log_rc =
-                  LOG_DEBUG("Error %d: %s\n", rc,
-                            C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-              if (log_rc != AZ_OK) {
-                rc = log_rc;
-              }
-            }
-            return rc;
+            goto cleanup;
           }
           sign = -1;
         }
         if (span_size < 2) {
           rc = AZ_ERROR_UNEXPECTED_CHAR;
-          {
-            char err_buf[256];
-            enum az_result_core log_rc;
-            err_buf[0] = '\0';
-            log_rc =
-                LOG_DEBUG("Error %d: %s\n", rc,
-                          C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-            if (log_rc != AZ_OK) {
-              rc = log_rc;
-            }
-          }
-          return rc;
+          goto cleanup;
         }
         starting_index++;
       }
@@ -632,18 +473,7 @@ AZ_NODISCARD enum az_result_core az_span_atoi32(az_span source,
           next_byte = source_ptr[i];
           if (!isdigit(next_byte)) {
             rc = AZ_ERROR_UNEXPECTED_CHAR;
-            {
-              char err_buf[256];
-              enum az_result_core log_rc;
-              err_buf[0] = '\0';
-              log_rc =
-                  LOG_DEBUG("Error %d: %s\n", rc,
-                            C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-              if (log_rc != AZ_OK) {
-                rc = log_rc;
-              }
-            }
-            return rc;
+            goto cleanup;
           }
           {
             uint32_t const d = (uint32_t)next_byte - '0';
@@ -656,18 +486,7 @@ AZ_NODISCARD enum az_result_core az_span_atoi32(az_span source,
                     _az_NUMBER_OF_DECIMAL_VALUES <
                 value) {
               rc = AZ_ERROR_UNEXPECTED_CHAR;
-              {
-                char err_buf[256];
-                enum az_result_core log_rc;
-                err_buf[0] = '\0';
-                log_rc = LOG_DEBUG(
-                    "Error %d: %s\n", rc,
-                    C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-                if (log_rc != AZ_OK) {
-                  rc = log_rc;
-                }
-              }
-              return rc;
+              goto cleanup;
             }
 
             value = value * _az_NUMBER_OF_DECIMAL_VALUES + d;
@@ -678,7 +497,10 @@ AZ_NODISCARD enum az_result_core az_span_atoi32(az_span source,
       }
     }
   }
-  return AZ_OK;
+
+cleanup:
+  _az_LOG_IF_FAILED(rc);
+  return rc;
 }
 
 static bool _is_valid_start_of_double(uint8_t first_byte) {
@@ -700,6 +522,7 @@ AZ_NODISCARD enum az_result_core az_span_atod(az_span source,
     uint8_t *source_ptr = az_span_ptr(source);
     int n = 0;
     int chars_consumed = 0;
+    double parsed_value = 0.0;
 
     _az_PRECONDITION(size <= _az_MAX_SIZE_FOR_PARSING_DOUBLE);
 
@@ -708,49 +531,49 @@ AZ_NODISCARD enum az_result_core az_span_atod(az_span source,
      * invalid bytes at the start. */
     if (size < 1 || !_is_valid_start_of_double(source_ptr[0])) {
       rc = AZ_ERROR_UNEXPECTED_CHAR;
-      {
-        char err_buf[256];
-        enum az_result_core log_rc;
-        err_buf[0] = '\0';
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-        if (log_rc != AZ_OK) {
-          rc = log_rc;
-        }
-      }
-      return rc;
+      goto cleanup;
     }
 
     {
       char buf[100];
       if (size > 99) {
-        return AZ_ERROR_UNEXPECTED_CHAR;
+        rc = AZ_ERROR_UNEXPECTED_CHAR;
+        goto cleanup;
       }
 #if defined(_MSC_VER)
       if (memcpy_s(buf, 100, source_ptr, size) != 0) {
-        return AZ_ERROR_ARG;
+        rc = AZ_ERROR_ARG;
+        goto cleanup;
       }
 #else
       if (memcpy(buf, source_ptr, size) == NULL) {
-        return AZ_ERROR_ARG;
+        rc = AZ_ERROR_ARG;
+        goto cleanup;
       }
 #endif
       buf[size] = '\0';
 
 #if defined(_MSC_VER)
-      n = sscanf_s(buf, "%lf%n", out_number, &chars_consumed);
+      n = sscanf_s(buf, "%lf%n", &parsed_value, &chars_consumed);
 #else
-      n = sscanf(buf, "%lf%n", out_number, &chars_consumed);
+      n = sscanf(buf, "%lf%n", &parsed_value, &chars_consumed);
 #endif
     }
 
-    /* Success if the entire source was consumed by sscanf  and it set the
-     * out_number argument. */
-    return (n == 1 && (size_t)chars_consumed == size &&
-            _az_isfinite(*out_number))
-               ? AZ_OK
-               : AZ_ERROR_UNEXPECTED_CHAR;
+    /* Success if the entire source was consumed by sscanf and it produced a
+     * finite double value. */
+    if (n != 1 || (size_t)chars_consumed != size ||
+        !_az_isfinite(parsed_value)) {
+      rc = AZ_ERROR_UNEXPECTED_CHAR;
+      goto cleanup;
+    }
+
+    *out_number = parsed_value;
   }
+
+cleanup:
+  _az_LOG_IF_FAILED(rc);
+  return rc;
 }
 
 AZ_NODISCARD enum az_result_core az_span_find(az_span source, az_span target,
@@ -855,12 +678,14 @@ enum az_result_core az_span_copy(az_span destination, az_span source,
 #if defined(_MSC_VER)
       if (memmove_s((void *)ptr, dest_size, (void const *)az_span_ptr(source),
                     src_size) != 0) {
-        return AZ_ERROR_ARG;
+        rc = AZ_ERROR_ARG;
+        goto cleanup;
       }
 #else
       if (memmove((void *)ptr, (void const *)az_span_ptr(source), src_size) ==
           NULL) {
-        return AZ_ERROR_ARG;
+        rc = AZ_ERROR_ARG;
+        goto cleanup;
       }
 #endif
     }
@@ -868,6 +693,10 @@ enum az_result_core az_span_copy(az_span destination, az_span source,
     *out_span = az_span_slice_to_end(destination, src_size);
     return rc;
   }
+
+cleanup:
+  *out_span = destination;
+  return rc;
 }
 
 enum az_result_core az_span_copy_u8(az_span destination, uint8_t byte,
@@ -923,6 +752,7 @@ az_span_to_str(char *destination, size_t destination_max_size, az_span source) {
 #if defined(_MSC_VER)
     if (memmove_s((void *)destination, destination_max_size,
                   (void const *)az_span_ptr(source), size_to_write) != 0) {
+      destination[0] = '\0';
       return AZ_ERROR_ARG;
     }
 #else
@@ -942,12 +772,11 @@ AZ_INLINE uint8_t _az_decimal_to_ascii(uint8_t d) {
 static AZ_NODISCARD enum az_result_core
 _az_span_builder_append_uint64(az_span *ref_span, uint64_t n) {
   enum az_result_core rc = AZ_OK;
+  az_span work_span = *ref_span;
 
   if (n == 0) {
-    rc = az_span_copy_u8(*ref_span, '0', ref_span);
-    if (rc != AZ_OK)
-      return rc;
-    return AZ_OK;
+    _az_CLEANUP_IF_FAILED(az_span_copy_u8(work_span, '0', &work_span));
+    goto cleanup;
   }
 
   {
@@ -960,20 +789,29 @@ _az_span_builder_append_uint64(az_span *ref_span, uint64_t n) {
 
     while (div > 1) {
       uint8_t value_to_append = _az_decimal_to_ascii((uint8_t)(nn / div));
-      rc = az_span_copy_u8(*ref_span, value_to_append, ref_span);
-      if (rc != AZ_OK)
-        return rc;
+      _az_CLEANUP_IF_FAILED(
+          az_span_copy_u8(work_span, value_to_append, &work_span));
       nn %= div;
       div /= _az_NUMBER_OF_DECIMAL_VALUES;
     }
     {
       uint8_t value_to_append = _az_decimal_to_ascii((uint8_t)nn);
-      rc = az_span_copy_u8(*ref_span, value_to_append, ref_span);
-      if (rc != AZ_OK)
-        return rc;
+      _az_CLEANUP_IF_FAILED(
+          az_span_copy_u8(work_span, value_to_append, &work_span));
     }
   }
-  return AZ_OK;
+
+cleanup:
+  if (rc != AZ_OK) {
+    size_t const bytes_written =
+        az_span_size(*ref_span) - az_span_size(work_span);
+    if (bytes_written > 0) {
+      memset(az_span_ptr(*ref_span), 0, bytes_written);
+    }
+  } else {
+    *ref_span = work_span;
+  }
+  return rc;
 }
 
 AZ_NODISCARD enum az_result_core
@@ -995,10 +833,15 @@ az_span_u64toa(az_span destination, uint64_t source, az_span *out_span) {
 #endif
 
   if (n < 0) {
-    return AZ_ERROR_ARG;
+    rc = AZ_ERROR_ARG;
+    goto cleanup;
   }
   src = az_span_create_from_str(buf);
   rc = az_span_copy(destination, src, out_span);
+  return rc;
+
+cleanup:
+  *out_span = destination;
   return rc;
 }
 
@@ -1021,10 +864,15 @@ az_span_i64toa(az_span destination, int64_t source, az_span *out_span) {
 #endif
 
   if (n < 0) {
-    return AZ_ERROR_ARG;
+    rc = AZ_ERROR_ARG;
+    goto cleanup;
   }
   src = az_span_create_from_str(buf);
   rc = az_span_copy(destination, src, out_span);
+  return rc;
+
+cleanup:
+  *out_span = destination;
   return rc;
 }
 
@@ -1045,10 +893,15 @@ az_span_u32toa(az_span destination, uint32_t source, az_span *out_span) {
 #endif
 
   if (n < 0) {
-    return AZ_ERROR_ARG;
+    rc = AZ_ERROR_ARG;
+    goto cleanup;
   }
   src = az_span_create_from_str(buf);
   rc = az_span_copy(destination, src, out_span);
+  return rc;
+
+cleanup:
+  *out_span = destination;
   return rc;
 }
 
@@ -1069,10 +922,15 @@ az_span_i32toa(az_span destination, int32_t source, az_span *out_span) {
 #endif
 
   if (n < 0) {
-    return AZ_ERROR_ARG;
+    rc = AZ_ERROR_ARG;
+    goto cleanup;
   }
   src = az_span_create_from_str(buf);
   rc = az_span_copy(destination, src, out_span);
+  return rc;
+
+cleanup:
+  *out_span = destination;
   return rc;
 }
 
@@ -1081,6 +939,7 @@ AZ_NODISCARD enum az_result_core az_span_dtoa(az_span destination,
                                               int32_t fractional_digits,
                                               az_span *out_span) {
   enum az_result_core rc = AZ_OK;
+  az_span work_span;
 
   _az_PRECONDITION_VALID_SPAN(destination, 0, true);
   /* Inputs that are either positive or negative infinity, or not a number, are
@@ -1090,82 +949,48 @@ AZ_NODISCARD enum az_result_core az_span_dtoa(az_span destination,
                          _az_MAX_SUPPORTED_FRACTIONAL_DIGITS); */
   _az_PRECONDITION_NOT_NULL(out_span);
 
-  *out_span = destination;
+  work_span = destination;
 
   /* The input is either positive or negative infinity, or not a number. */
   if (!_az_isfinite(source)) {
     rc = AZ_ERROR_NOT_SUPPORTED;
-    {
-      char err_buf[256];
-      enum az_result_core log_rc;
-      err_buf[0] = '\0';
-      log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                         C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-      if (log_rc != AZ_OK) {
-        rc = log_rc;
-      }
-    }
-    return rc;
-  }
-
-  if (source < 0) {
-    rc = az_span_copy_u8(*out_span, '-', out_span);
-    if (rc != AZ_OK) {
-      char err_buf[256];
-      enum az_result_core log_rc;
-      err_buf[0] = '\0';
-      log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                         C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-      if (log_rc != AZ_OK) {
-        rc = log_rc;
-      }
-      return rc;
-    }
-    source = -source;
+    goto cleanup;
   }
 
   {
+    bool is_negative = false;
     double integer_part = 0;
-    double after_decimal_part = modf(source, &integer_part);
+    double after_decimal_part = 0;
+
+    if (source < 0) {
+      is_negative = true;
+      source = -source;
+    }
+
+    after_decimal_part = modf(source, &integer_part);
 
     if (integer_part > _az_MAX_SAFE_INTEGER) {
       rc = AZ_ERROR_NOT_SUPPORTED;
-      {
-        char err_buf[256];
-        enum az_result_core log_rc;
-        err_buf[0] = '\0';
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-        if (log_rc != AZ_OK) {
-          rc = log_rc;
-        }
-      }
-      return rc;
+      goto cleanup;
+    }
+
+    if (is_negative) {
+      _az_CLEANUP_IF_FAILED(az_span_copy_u8(work_span, '-', &work_span));
     }
 
     /* The double to uint64_t cast should be safe without loss of precision.
      * Append the integer part. */
-    rc = _az_span_builder_append_uint64(out_span, (uint64_t)integer_part);
-    if (rc != AZ_OK) {
-      char err_buf[256];
-      enum az_result_core log_rc;
-      err_buf[0] = '\0';
-      log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                         C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-      if (log_rc != AZ_OK) {
-        rc = log_rc;
-      }
-      return rc;
-    }
+    _az_CLEANUP_IF_FAILED(
+        _az_span_builder_append_uint64(&work_span, (uint64_t)integer_part));
 
     /* Only print decimal digits if the user asked for at least one to be
      * printed. Or if the decimal part is non-zero. */
     if (fractional_digits <= 0) {
-      return AZ_OK;
+      goto cleanup;
     }
 
     if (after_decimal_part == 0) {
-      return AZ_OK;
+      goto cleanup;
     }
 
     /* Clamp the fractional digits to the supported maximum value of 15. */
@@ -1191,13 +1016,14 @@ AZ_NODISCARD enum az_result_core az_span_dtoa(az_span destination,
       }
 
       if (shifted_fractional < 1) {
-        return AZ_OK;
+        goto cleanup;
       }
 
       {
         double shifted_fractional_integer_part = 0;
         if (modf(shifted_fractional, &shifted_fractional_integer_part) < 0) {
-          return AZ_ERROR_ARG;
+          rc = AZ_ERROR_ARG;
+          goto cleanup;
         }
 
         /* Since the maximum allowed fractional_digits is 15, this is guaranteed
@@ -1220,24 +1046,36 @@ AZ_NODISCARD enum az_result_core az_span_dtoa(az_span destination,
             fractional_part /= _az_NUMBER_OF_DECIMAL_VALUES;
           }
 
-          rc = az_span_copy_u8(*out_span, '.', out_span);
-          if (rc != AZ_OK)
-            return rc;
+          _az_CLEANUP_IF_FAILED(az_span_copy_u8(work_span, '.', &work_span));
           {
             int32_t z;
             for (z = 0; z < leading_zeros; z++) {
-              rc = az_span_copy_u8(*out_span, '0', out_span);
-              if (rc != AZ_OK)
-                return rc;
+              _az_CLEANUP_IF_FAILED(
+                  az_span_copy_u8(work_span, '0', &work_span));
             }
           }
 
           /* Append the fractional part. */
-          return _az_span_builder_append_uint64(out_span, fractional_part);
+          _az_CLEANUP_IF_FAILED(
+              _az_span_builder_append_uint64(&work_span, fractional_part));
         }
       }
     }
   }
+
+cleanup:
+  if (rc != AZ_OK) {
+    size_t const bytes_written =
+        az_span_size(destination) - az_span_size(work_span);
+    if (bytes_written > 0) {
+      memset(az_span_ptr(destination), 0, bytes_written);
+    }
+    *out_span = destination;
+    _az_LOG_ERROR(rc);
+  } else {
+    *out_span = work_span;
+  }
+  return rc;
 }
 
 /* TODO: pass az_span by value */
@@ -1250,17 +1088,7 @@ AZ_NODISCARD enum az_result_core _az_is_expected_span(az_span *ref_span,
   /* EOF because ref_span is smaller than the expected span */
   if (expected_size > az_span_size(*ref_span)) {
     rc = AZ_ERROR_UNEXPECTED_END;
-    {
-      char err_buf[256];
-      enum az_result_core log_rc;
-      err_buf[0] = '\0';
-      log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                         C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-      if (log_rc != AZ_OK) {
-        rc = log_rc;
-      }
-    }
-    return rc;
+    goto cleanup;
   }
 
   {
@@ -1268,23 +1096,15 @@ AZ_NODISCARD enum az_result_core _az_is_expected_span(az_span *ref_span,
 
     if (!az_span_is_content_equal(actual_span, expected)) {
       rc = AZ_ERROR_UNEXPECTED_CHAR;
-      {
-        char err_buf[256];
-        enum az_result_core log_rc;
-        err_buf[0] = '\0';
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-        if (log_rc != AZ_OK) {
-          rc = log_rc;
-        }
-      }
-      return rc;
+      goto cleanup;
     }
   }
   /* move reader after the expected span (means it was parsed as expected) */
   *ref_span = az_span_slice_to_end(*ref_span, expected_size);
 
-  return AZ_OK;
+cleanup:
+  _az_LOG_IF_FAILED(rc);
+  return rc;
 }
 
 /** @brief Internal doc. */
@@ -1438,40 +1258,16 @@ AZ_NODISCARD enum az_result_core _az_span_url_encode(az_span destination,
         uint8_t c = src_ptr[i];
         if (!_az_span_url_should_encode(c)) {
           if (dest_ptr >= dest_end) {
-            *out_length = 0;
             rc = AZ_ERROR_NOT_ENOUGH_SPACE;
-            {
-              char err_buf[256];
-              enum az_result_core log_rc;
-              err_buf[0] = '\0';
-              log_rc =
-                  LOG_DEBUG("Error %d: %s\n", rc,
-                            C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-              if (log_rc != AZ_OK) {
-                rc = log_rc;
-              }
-            }
-            return rc;
+            goto cleanup;
           }
 
           *dest_ptr = c;
           ++dest_ptr;
         } else {
-          if (dest_ptr >= dest_end - 2) {
-            *out_length = 0;
+          if ((size_t)(dest_end - dest_ptr) < 3) {
             rc = AZ_ERROR_NOT_ENOUGH_SPACE;
-            {
-              char err_buf[256];
-              enum az_result_core log_rc;
-              err_buf[0] = '\0';
-              log_rc =
-                  LOG_DEBUG("Error %d: %s\n", rc,
-                            C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));
-              if (log_rc != AZ_OK) {
-                rc = log_rc;
-              }
-            }
-            return rc;
+            goto cleanup;
           }
 
           dest_ptr[0] = '%';
@@ -1485,7 +1281,13 @@ AZ_NODISCARD enum az_result_core _az_span_url_encode(az_span destination,
       *out_length = (ptrdiff_t)(dest_ptr - dest_begin);
     }
   }
-  return AZ_OK;
+
+cleanup:
+  if (rc != AZ_OK) {
+    *out_length = 0;
+    _az_LOG_ERROR(rc);
+  }
+  return rc;
 }
 
 enum az_result_core _az_span_token(az_span source, az_span delimiter,

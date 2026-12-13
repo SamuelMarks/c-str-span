@@ -39,20 +39,74 @@ extern "C" {
 /*#include <azure/core/_az_cfg_prefix.h>*/
 
 /**
+ * @brief Logs an error result code via #LOG_DEBUG and propagates logging
+ * failures into \p rc.
+ *
+ * @param[in,out] rc Lvalue holding a non-OK `enum az_result_core` status.
+ */
+#define _az_LOG_ERROR(rc)                                                      \
+  do {                                                                         \
+    char err_buf[256];                                                         \
+    enum az_result_core log_rc;                                                \
+    err_buf[0] = '\0';                                                         \
+    log_rc = LOG_DEBUG("Error %d: %s\n", (rc),                                 \
+                       C_STR_SPAN_STRERROR((rc), err_buf, sizeof(err_buf)));   \
+    if (log_rc != AZ_OK) {                                                     \
+      (rc) = log_rc;                                                           \
+    }                                                                          \
+  } while ((void)0, 0)
+
+/**
+ * @brief Logs a non-OK result code via #LOG_DEBUG and propagates logging
+ * failures into \p rc.
+ *
+ * @param[in,out] rc Lvalue holding the current `enum az_result_core` status.
+ */
+#define _az_LOG_IF_FAILED(rc)                                                  \
+  do {                                                                         \
+    if ((rc) != AZ_OK) {                                                       \
+      _az_LOG_ERROR(rc);                                                       \
+    }                                                                          \
+  } while ((void)0, 0)
+
+/**
+ * @brief Convenience macro to jump to `cleanup` if an operation failed.
+ *
+ * @param[in] exp Expression returning `enum az_result_core`.
+ */
+#define _az_CLEANUP_IF_FAILED(exp)                                             \
+  do {                                                                         \
+    rc = (exp);                                                                \
+    if (rc != AZ_OK) {                                                         \
+      goto cleanup;                                                            \
+    }                                                                          \
+  } while ((void)0, 0)
+
+/**
+ * @brief Convenience macro to jump to `cleanup` if the provided span is not of
+ * the expected, required size.
+ *
+ * @param[in] span The #az_span to check.
+ * @param[in] required_size Minimum required size in bytes.
+ */
+#define _az_CLEANUP_IF_NOT_ENOUGH_SIZE(span, required_size)                    \
+  do {                                                                         \
+    if (az_span_size(span) < (size_t)(required_size)) {                        \
+      rc = AZ_ERROR_NOT_ENOUGH_SPACE;                                          \
+      goto cleanup;                                                            \
+    }                                                                          \
+  } while ((void)0, 0)
+
+/**
  * @brief Convenience macro to return if an operation failed.
+ *
+ * @param[in] exp Expression returning `enum az_result_core`.
  */
 #define _az_RETURN_IF_FAILED(exp)                                              \
   do {                                                                         \
     rc = (exp);                                                                \
-    if (rc != 0) {                                                             \
-      char err_buf[256];                                                       \
-      enum az_result_core log_rc;                                              \
-      err_buf[0] = '\0';                                                       \
-      log_rc = LOG_DEBUG("Error %d: %s\n", rc,                                 \
-                         C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf)));   \
-      if (log_rc != AZ_OK) {                                                   \
-        rc = log_rc;                                                           \
-      }                                                                        \
+    if (rc != AZ_OK) {                                                         \
+      _az_LOG_ERROR(rc);                                                       \
       return rc;                                                               \
     }                                                                          \
   } while ((void)0, 0)
@@ -60,21 +114,15 @@ extern "C" {
 /**
  * @brief Convenience macro to return if the provided span is not of the
  * expected, required size.
+ *
+ * @param[in] span The #az_span to check.
+ * @param[in] required_size Minimum required size in bytes.
  */
 #define _az_RETURN_IF_NOT_ENOUGH_SIZE(span, required_size)                     \
   do {                                                                         \
     if (az_span_size(span) < (size_t)(required_size)) {                        \
-      enum az_result_core log_rc;                                              \
       rc = AZ_ERROR_NOT_ENOUGH_SPACE;                                          \
-      if (rc != 0) {                                                           \
-        char err_buf[256];                                                     \
-        err_buf[0] = '\0';                                                     \
-        log_rc = LOG_DEBUG("Error %d: %s\n", rc,                               \
-                           C_STR_SPAN_STRERROR(rc, err_buf, sizeof(err_buf))); \
-        if (log_rc != AZ_OK) {                                                 \
-          rc = log_rc;                                                         \
-        }                                                                      \
-      }                                                                        \
+      _az_LOG_ERROR(rc);                                                       \
       return rc;                                                               \
     }                                                                          \
   } while ((void)0, 0)
