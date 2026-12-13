@@ -1,6 +1,6 @@
 {
   "name": "c-str-span",
-  "version-string": "0.0.3",
+  "version-string": "0.0.4",
   "port-version": 0,
   "homepage": "https://github.com/SamuelMarks/c-str-span",
   "description": "UTF-8 replacement for C strings, supporting zero-copy use-cases (non-null-terminated).",

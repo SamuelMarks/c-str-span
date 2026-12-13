@@ -1,113 +1,107 @@
-get_filename_component(LIBRARY_NAME "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
-
-set(Header_Files
-        "c_str_span_log.h"
-        "c_str_hex_private.h"
-        "c_str_precondition.h"
-        "c_str_precondition_internal.h"
-        "c_str_result.h"
-        "c_str_result_internal.h"
-        "c_str_span.h"
-        "c_str_span_internal.h"
-        "c_str_span_printf.h"
-        "c_str_span_private.h"
-        "c_str_span_stdbool.h"
-        "c_str_span_types.h"
+set(_c_str_span_headers
+    c_str_hex_private.h
+    c_str_precondition.h
+    c_str_precondition_internal.h
+    c_str_result.h
+    c_str_result_internal.h
+    c_str_span.h
+    c_str_span_internal.h
+    c_str_span_log.h
+    c_str_span_printf.h
+    c_str_span_private.h
+    c_str_span_stdbool.h
+    c_str_span_stdint.h
+    c_str_span_types.h
 )
-if (MSVC AND MSVC_VERSION LESS 1600) # MSVC < 2010
-    list(APPEND Header_Files "c_str_span_stdint.h")
-endif ()
-source_group("Header Files" FILES "${Header_Files}")
 
-set(Source_Files
-        "c_str_span.c"
-        "c_str_span_precondition.c"
-        "c_str_span_printf.c"
+set(_c_str_span_sources
+    c_str_span.c
+    c_str_span_precondition.c
+    c_str_span_printf.c
 )
-source_group("Source Files" FILES "${Source_Files}")
-
-option(C_STR_SPAN_BUILD_AMALGAMATION "Generate header-only amalgamation (STB-style)" OFF)
 
 if (CMAKE_SYSTEM_NAME STREQUAL "DOS")
-    add_library("${LIBRARY_NAME}" STATIC "${Header_Files}" "${Source_Files}")
+    add_library(c_str_span STATIC)
 else ()
-    add_library("${LIBRARY_NAME}" "${Header_Files}" "${Source_Files}")
+    add_library(c_str_span)
 endif ()
-if (NOT TARGET "${PROJECT_NAME}::${LIBRARY_NAME}")
-    add_library("${PROJECT_NAME}::${LIBRARY_NAME}" ALIAS "${LIBRARY_NAME}")
+if (NOT TARGET c_str_span::c_str_span)
+    add_library(c_str_span::c_str_span ALIAS c_str_span)
 endif ()
 
-c_str_span_configure_target("${LIBRARY_NAME}")
+target_sources(c_str_span PRIVATE ${_c_str_span_headers} ${_c_str_span_sources})
+source_group("Header Files" FILES ${_c_str_span_headers})
+source_group("Source Files" FILES ${_c_str_span_sources})
 
-get_target_property(LIBRARY_TYPE "${LIBRARY_NAME}" TYPE)
-if (LIBRARY_TYPE STREQUAL "STATIC_LIBRARY")
-    target_compile_definitions("${LIBRARY_NAME}" PUBLIC C_STR_SPAN_STATIC_DEFINE)
+c_str_span_configure_target(c_str_span)
+
+get_target_property(_c_str_span_type c_str_span TYPE)
+if (_c_str_span_type STREQUAL "STATIC_LIBRARY")
+    target_compile_definitions(c_str_span PUBLIC C_STR_SPAN_STATIC_DEFINE)
 endif ()
+unset(_c_str_span_type)
 
 if (NOT PRECONDITIONS)
-    target_compile_definitions("${LIBRARY_NAME}" PUBLIC AZ_NO_PRECONDITION_CHECKING)
-endif ()
-
-if (MATH_LIBRARY)
-    target_link_libraries("${LIBRARY_NAME}" PUBLIC ${MATH_LIBRARY})
+    target_compile_definitions(c_str_span PUBLIC AZ_NO_PRECONDITION_CHECKING)
 endif ()
 
 include(GenerateExportHeader)
-set(_export_file "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_export.h")
-generate_export_header("${LIBRARY_NAME}" EXPORT_FILE_NAME "${_export_file}")
+generate_export_header(c_str_span)
 
-target_include_directories(
-        "${LIBRARY_NAME}"
-        PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
-        "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>"
-        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+target_include_directories(c_str_span PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
+    "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
 )
 
-set_target_properties(
-        "${LIBRARY_NAME}"
-        PROPERTIES
-        LINKER_LANGUAGE C
-        VERSION "${${PROJECT_NAME}_VERSION}"
-        SOVERSION "${${PROJECT_NAME}_VERSION_MAJOR}"
+set_target_properties(c_str_span PROPERTIES
+    LINKER_LANGUAGE C
+    VERSION "${PROJECT_VERSION}"
+    SOVERSION "${PROJECT_VERSION_MAJOR}"
 )
 
 if (C_STR_SPAN_BUILD_AMALGAMATION)
-    set(AMAL_OUT "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_amalgamation.h")
-    execute_process(
+    set(_amal_out "${CMAKE_CURRENT_BINARY_DIR}/c_str_span_amalgamation.h")
+    add_custom_command(
+        OUTPUT "${_amal_out}"
         COMMAND "${CMAKE_COMMAND}"
             "-DSRC_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
-            "-DOUT_FILE=${AMAL_OUT}"
+            "-DOUT_FILE=${_amal_out}"
             -P "${PROJECT_SOURCE_DIR}/cmake/Amalgamate.cmake"
+        DEPENDS
+            "${PROJECT_SOURCE_DIR}/cmake/Amalgamate.cmake"
+            ${_c_str_span_headers}
+            ${_c_str_span_sources}
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Generating STB-style amalgamation: ${_amal_out}"
+        VERBATIM
     )
-    add_custom_target(${LIBRARY_NAME}_amalgamation ALL
-        COMMAND "${CMAKE_COMMAND}"
-            "-DSRC_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
-            "-DOUT_FILE=${AMAL_OUT}"
-            -P "${PROJECT_SOURCE_DIR}/cmake/Amalgamate.cmake"
-        DEPENDS ${Header_Files} ${Source_Files}
-        COMMENT "Generating STB-style amalgamation: ${AMAL_OUT}"
-    )
-    if (${PROJECT_PREFIX}_INSTALL)
-        install(FILES "${AMAL_OUT}" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    add_custom_target(c_str_span_amalgamation ALL DEPENDS "${_amal_out}")
+    if (C_STR_SPAN_INSTALL)
+        install(FILES "${_amal_out}" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
     endif ()
+    unset(_amal_out)
 endif ()
 
-#=========#
-# Install #
-#=========#
-
-if (${PROJECT_PREFIX}_INSTALL)
-    install(TARGETS "${LIBRARY_NAME}"
-            EXPORT "${LIBRARY_NAME}Targets"
-            ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-            LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
-            RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
-    install(EXPORT "${LIBRARY_NAME}Targets"
-            NAMESPACE "${PROJECT_NAME}::"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}")
-
-    install(FILES ${Header_Files} "c_str_span_stdint.h" "${_export_file}"
-            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+if (C_STR_SPAN_INSTALL)
+    install(TARGETS c_str_span
+        EXPORT c_str_spanTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    )
+    install(EXPORT c_str_spanTargets
+        NAMESPACE c_str_span::
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/c_str_span"
+    )
+    install(FILES
+        ${_c_str_span_headers}
+        "${CMAKE_CURRENT_BINARY_DIR}/c_str_span_export.h"
+        "${PROJECT_BINARY_DIR}/c_str_spanConfig.h"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    )
 endif ()
+
+unset(_c_str_span_headers)
+unset(_c_str_span_sources)

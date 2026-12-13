@@ -1,46 +1,32 @@
-cmake_minimum_required(VERSION 3.11...3.28)
-if (POLICY CMP0069)
-    cmake_policy(SET CMP0069 NEW)
-endif ()
-if (POLICY CMP0077)
-    cmake_policy(SET CMP0077 NEW)
-endif ()
-if (POLICY CMP0091)
-    cmake_policy(SET CMP0091 NEW)
-endif ()
-if (POLICY CMP0092)
-    cmake_policy(SET CMP0092 NEW)
+cmake_minimum_required(VERSION 3.11...4.0)
+
+if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    if (CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "DOS")
+        set(CMAKE_OSX_ARCHITECTURES "")
+    endif ()
+    if (CMAKE_SYSTEM_NAME STREQUAL "Windows")
+        # Skip linking in compiler tests to prevent LNK1181 arm64.obj cross-compilation errors on macOS
+        set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    endif ()
 endif ()
 
-if ((CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "DOS")
-        AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-    set(CMAKE_OSX_ARCHITECTURES "")
-endif ()
-if (CMAKE_SYSTEM_NAME STREQUAL "Windows" AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
-    # Skip linking in compiler tests to prevent LNK1181 arm64.obj cross-compilation errors on macOS
-    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+project(c_str_span VERSION 0.0.4 LANGUAGES C)
+
+if (NOT DEFINED c_str_span_IS_TOP_LEVEL)
+    string(COMPARE EQUAL "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}" c_str_span_IS_TOP_LEVEL)
 endif ()
 
-project(c_str_span VERSION 0.0.3 LANGUAGES C)
-
-string(TOUPPER "${PROJECT_NAME}" PROJECT_PREFIX)
-string(REPLACE "-" "_" PROJECT_PREFIX "${PROJECT_PREFIX}")
-
-if (CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
-    set(_c_str_span_is_top_level ON)
-else ()
-    set(_c_str_span_is_top_level OFF)
+if (NOT c_str_span_IS_TOP_LEVEL)
     # Prevent parent coverage instrumentation from leaking into subproject builds
-    foreach (_flag_var
+    foreach (_flag_var IN ITEMS
             CMAKE_C_FLAGS CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE
             CMAKE_C_FLAGS_RELWITHDEBINFO CMAKE_C_FLAGS_MINSIZEREL
             CMAKE_SHARED_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS_DEBUG)
         if (DEFINED ${_flag_var})
-            string(REPLACE "--coverage" "" ${_flag_var} "${${_flag_var}}")
-            string(REPLACE "-fprofile-arcs" "" ${_flag_var} "${${_flag_var}}")
-            string(REPLACE "-ftest-coverage" "" ${_flag_var} "${${_flag_var}}")
+            string(REGEX REPLACE "(--coverage|-fprofile-arcs|-ftest-coverage)" "" ${_flag_var} "${${_flag_var}}")
         endif ()
     endforeach ()
+    unset(_flag_var)
 endif ()
 
 if (CMAKE_SYSTEM_NAME STREQUAL "DOS" AND NOT DEFINED CMAKE_INSTALL_LIBDIR)
@@ -52,231 +38,235 @@ include(GNUInstallDirs)
 # Options   #
 #===========#
 
-set(_c_str_span_default_testing "${_c_str_span_is_top_level}")
-foreach (_test_alias
-        "${PROJECT_PREFIX}_TESTING"
-        "BUILD_TESTING_${PROJECT_PREFIX}"
-        "${PROJECT_NAME}_TESTING"
-        "BUILD_TESTING_${PROJECT_NAME}")
-    if (DEFINED ${_test_alias})
-        set(_c_str_span_default_testing "${${_test_alias}}")
+function(_c_str_span_cache_str name doc)
+    set("C_STR_SPAN_${name}" "" CACHE STRING "${doc}")
+    if (DEFINED "CDD_${name}" AND NOT "${CDD_${name}}" STREQUAL "")
+        set("C_STR_SPAN_${name}" "${CDD_${name}}" CACHE STRING "${doc}" FORCE)
     endif ()
-endforeach ()
-option(${PROJECT_PREFIX}_BUILD_TESTING "Build ${PROJECT_NAME} tests" "${_c_str_span_default_testing}")
-option(${PROJECT_PREFIX}_INSTALL "Generate install and packaging targets for ${PROJECT_NAME}" "${_c_str_span_is_top_level}")
-option(PRECONDITIONS "Enable precondition checking" ON)
-option(${PROJECT_PREFIX}_COVERAGE "Enable code coverage" OFF)
-option(CODE_COVERAGE "Enable code coverage" OFF)
-option(${PROJECT_PREFIX}_LTO "Enable Link-Time Optimization (LTO)" OFF)
+endfunction()
 
-set(${PROJECT_PREFIX}_CRT_LINKAGE "" CACHE STRING "MSVC CRT Linkage: Static, Shared, or empty for default")
-if (DEFINED CDD_CRT_LINKAGE AND NOT CDD_CRT_LINKAGE STREQUAL "")
-    set(${PROJECT_PREFIX}_CRT_LINKAGE "${CDD_CRT_LINKAGE}" CACHE STRING "MSVC CRT Linkage: Static, Shared, or empty for default" FORCE)
-endif ()
-
-set(${PROJECT_PREFIX}_MSVC_RTC "" CACHE STRING "MSVC Runtime Checks: RTC1, RTCs, RTCu, RTCsu, RTCus, OFF, or empty")
-if (DEFINED CDD_MSVC_RTC AND NOT CDD_MSVC_RTC STREQUAL "")
-    set(${PROJECT_PREFIX}_MSVC_RTC "${CDD_MSVC_RTC}" CACHE STRING "MSVC Runtime Checks: RTC1, RTCs, RTCu, RTCsu, RTCus, OFF, or empty" FORCE)
-endif ()
-
-set(${PROJECT_PREFIX}_CHARSET "" CACHE STRING "Character set: UNICODE, ANSI, or empty for default")
-if (DEFINED CDD_CHARSET AND NOT CDD_CHARSET STREQUAL "")
-    set(${PROJECT_PREFIX}_CHARSET "${CDD_CHARSET}" CACHE STRING "Character set: UNICODE, ANSI, or empty for default" FORCE)
-endif ()
-
-set(${PROJECT_PREFIX}_THREADING "" CACHE STRING "Threading mode: ON/Multi, OFF/Single, or empty for default")
-if (DEFINED CDD_THREADING AND NOT CDD_THREADING STREQUAL "")
-    set(${PROJECT_PREFIX}_THREADING "${CDD_THREADING}" CACHE STRING "Threading mode: ON/Multi, OFF/Single, or empty for default" FORCE)
-endif ()
-
-set(${PROJECT_PREFIX}_DEPS "" CACHE STRING "Dependency resolution strategy")
-if (DEFINED CDD_DEPS AND NOT CDD_DEPS STREQUAL "")
-    set(${PROJECT_PREFIX}_DEPS "${CDD_DEPS}" CACHE STRING "Dependency resolution strategy" FORCE)
-endif ()
-
-foreach (_fc_var
-        FETCHCONTENT_SOURCE_DIR_C-ABSTRACT-HTTP
-        FETCHCONTENT_SOURCE_DIR_C-ORM
-        FETCHCONTENT_SOURCE_DIR_C-STR-SPAN
-        FETCHCONTENT_SOURCE_DIR_C89STRINGUTILS
-        FETCHCONTENT_SOURCE_DIR_CDD-C
-        FETCHCONTENT_SOURCE_DIR_CFS
-        FETCHCONTENT_SOURCE_DIR_PARSON)
-    if (DEFINED ${_fc_var})
-        set(_c_str_span_unused_fc "${${_fc_var}}")
-    endif ()
-endforeach ()
-unset(_c_str_span_unused_fc)
-
-#===============#
-# Compiler args #
-#===============#
-
-set(_c_str_span_dos_watcom_c_flags FALSE)
-set(_c_str_span_dos_watcom_link_flags FALSE)
-if (CMAKE_SYSTEM_NAME STREQUAL "DOS" AND CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
-    get_filename_component(_ow_cc_name "${CMAKE_C_COMPILER}" NAME)
-    if (_ow_cc_name MATCHES [[^wcl(\.exe)?$]])
-        if (NOT CMAKE_C_FLAGS MATCHES "(^| )-m[smlchf]( |$)")
-            set(_c_str_span_dos_watcom_c_flags TRUE)
+function(_c_str_span_declare_options)
+    set(_default_testing "${c_str_span_IS_TOP_LEVEL}")
+    foreach (_alias IN ITEMS
+            C_STR_SPAN_TESTING BUILD_TESTING_C_STR_SPAN
+            c_str_span_TESTING BUILD_TESTING_c_str_span)
+        if (DEFINED ${_alias})
+            set(_default_testing "${${_alias}}")
         endif ()
-        if (NOT CMAKE_EXE_LINKER_FLAGS MATCHES "stack=")
-            set(_c_str_span_dos_watcom_link_flags TRUE)
-        endif ()
-    endif ()
-endif ()
-
-if (MSVC)
-    if (CMAKE_C_FLAGS MATCHES "[/-]W[0-4]")
-        string(REGEX REPLACE "[/-]W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
-    endif ()
-
-    foreach (_flag_var
-            CMAKE_C_FLAGS CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE
-            CMAKE_C_FLAGS_MINSIZEREL CMAKE_C_FLAGS_RELWITHDEBINFO)
-        string(REGEX REPLACE "[/-]M[TD]d?" "" ${_flag_var} "${${_flag_var}}")
     endforeach ()
 
-    string(TOUPPER "${${PROJECT_PREFIX}_CRT_LINKAGE}" _crt_linkage_upper)
-    if (_crt_linkage_upper STREQUAL "STATIC")
-        set(_c_str_span_msvc_runtime_library "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    elseif (_crt_linkage_upper STREQUAL "SHARED")
-        set(_c_str_span_msvc_runtime_library "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-    elseif (DEFINED CMAKE_MSVC_RUNTIME_LIBRARY AND NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "")
-        set(_c_str_span_msvc_runtime_library "${CMAKE_MSVC_RUNTIME_LIBRARY}")
-    elseif ((DEFINED VCPKG_CRT_LINKAGE AND VCPKG_CRT_LINKAGE STREQUAL "static")
-            OR (DEFINED VCPKG_TARGET_TRIPLET AND VCPKG_TARGET_TRIPLET MATCHES "-static$" AND NOT DEFINED VCPKG_CRT_LINKAGE))
-        set(_c_str_span_msvc_runtime_library "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    else ()
-        set(_c_str_span_msvc_runtime_library "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-    endif ()
+    option(C_STR_SPAN_BUILD_TESTING "Build c_str_span tests" "${_default_testing}")
+    option(C_STR_SPAN_INSTALL "Generate install and packaging targets for c_str_span" "${c_str_span_IS_TOP_LEVEL}")
+    option(C_STR_SPAN_BUILD_AMALGAMATION "Generate header-only amalgamation (STB-style)" OFF)
+    option(PRECONDITIONS "Enable precondition checking" ON)
+    option(C_STR_SPAN_COVERAGE "Enable code coverage" OFF)
+    option(CODE_COVERAGE "Enable code coverage" OFF)
+    option(C_STR_SPAN_LTO "Enable Link-Time Optimization (LTO)" OFF)
 
-    string(TOUPPER "${${PROJECT_PREFIX}_MSVC_RTC}" _msvc_rtc_upper)
-    if (_msvc_rtc_upper STREQUAL "OFF" OR _msvc_rtc_upper STREQUAL "NONE"
-            OR ${PROJECT_PREFIX}_MSVC_RTC MATCHES "^RTC(1|s|u|su|us)$")
-        foreach (_flag_var
-                CMAKE_C_FLAGS CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE
-                CMAKE_C_FLAGS_MINSIZEREL CMAKE_C_FLAGS_RELWITHDEBINFO)
-            string(REGEX REPLACE "[/-]RTC[1su]+" "" ${_flag_var} "${${_flag_var}}")
-        endforeach ()
-    endif ()
-endif ()
+    _c_str_span_cache_str(CRT_LINKAGE "MSVC CRT Linkage: Static, Shared, or empty for default")
+    _c_str_span_cache_str(MSVC_RTC    "MSVC Runtime Checks: RTC1, RTCs, RTCu, RTCsu, RTCus, OFF, or empty")
+    _c_str_span_cache_str(CHARSET     "Character set: UNICODE, ANSI, or empty for default")
+    _c_str_span_cache_str(THREADING   "Threading mode: ON/Multi, OFF/Single, or empty for default")
+    _c_str_span_cache_str(DEPS        "Dependency resolution strategy")
 
-add_library("${PROJECT_NAME}_compiler_flags" INTERFACE)
-if ((NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER 1900)
-        AND NOT CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
-    target_compile_features("${PROJECT_NAME}_compiler_flags" INTERFACE "c_std_90")
-endif ()
-if (_c_str_span_dos_watcom_c_flags)
-    target_compile_options(
-            "${PROJECT_NAME}_compiler_flags"
-            INTERFACE
-            "$<BUILD_INTERFACE:-mm;-zm;-zc;-zt=128>"
-    )
-endif ()
-if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.15")
-    set(_gcc_like "$<AND:$<OR:$<C_COMPILER_ID:GNU>,$<C_COMPILER_ID:LCC>>,$<NOT:$<BOOL:${MSVC}>>>")
-    set(_clang_like "$<AND:$<OR:$<C_COMPILER_ID:ARMClang>,$<C_COMPILER_ID:AppleClang>,$<C_COMPILER_ID:Clang>>,$<NOT:$<BOOL:${MSVC}>>>")
-    set(_msvc "$<OR:$<C_COMPILER_ID:MSVC>,$<AND:$<C_COMPILER_ID:Clang>,$<BOOL:${MSVC}>>>")
-    target_compile_options(
-            "${PROJECT_NAME}_compiler_flags"
-            INTERFACE
-            "$<${_gcc_like}:$<BUILD_INTERFACE:-Werror;-Wall;-Wextra;-Wpedantic;-Wshadow;-Wformat=2;-Wconversion;-Wsign-conversion;-Wcast-align;-Wstrict-prototypes;-Wold-style-definition;-Wmissing-prototypes;-Wmissing-declarations;-Wundef;-Wpointer-arith;-Wcast-qual;-Wwrite-strings>>"
-            "$<${_clang_like}:$<BUILD_INTERFACE:-Werror;-Wall;-Wextra;-Wpedantic;-Wshadow;-Wformat=2;-Wconversion;-Wsign-conversion;-Wcast-align;-Wstrict-prototypes;-Wold-style-definition;-Wmissing-prototypes;-Wmissing-declarations;-Wundef;-Wpointer-arith;-Wcast-qual;-Wwrite-strings;-Wshorten-64-to-32>>"
-            "$<${_msvc}:$<BUILD_INTERFACE:-W4;-WX;$<$<VERSION_GREATER_EQUAL:$<C_COMPILER_VERSION>,19.10>:-permissive->>>"
-    )
-    if (${PROJECT_PREFIX}_COVERAGE OR CODE_COVERAGE)
-        target_compile_options(
-                "${PROJECT_NAME}_compiler_flags"
-                INTERFACE
-                "$<$<AND:$<OR:${_gcc_like},${_clang_like}>,$<CONFIG:Debug>>:$<BUILD_INTERFACE:-fprofile-arcs;-ftest-coverage>>"
-        )
-        target_link_options(
-                "${PROJECT_NAME}_compiler_flags"
-                INTERFACE
-                "$<$<AND:$<OR:${_gcc_like},${_clang_like}>,$<CONFIG:Debug>>:$<BUILD_INTERFACE:--coverage>>"
-        )
-    endif ()
-endif ()
-if (MSVC AND ${PROJECT_PREFIX}_MSVC_RTC MATCHES "^RTC(1|s|u|su|us)$")
-    target_compile_options(
-            "${PROJECT_NAME}_compiler_flags"
-            INTERFACE
-            "$<BUILD_INTERFACE:$<$<CONFIG:Debug>:/${${PROJECT_PREFIX}_MSVC_RTC}>>"
-    )
-endif ()
-if (MINGW)
-    target_compile_definitions(
-            "${PROJECT_NAME}_compiler_flags"
-            INTERFACE
-            "$<BUILD_INTERFACE:__USE_MINGW_ANSI_STDIO=1>"
-    )
-endif ()
+    # Consume monorepo CI FetchContent overrides to prevent unused-CLI warnings
+    foreach (_fc_var IN ITEMS
+            FETCHCONTENT_SOURCE_DIR_C-ABSTRACT-HTTP
+            FETCHCONTENT_SOURCE_DIR_C-ORM
+            FETCHCONTENT_SOURCE_DIR_C-STR-SPAN
+            FETCHCONTENT_SOURCE_DIR_C89STRINGUTILS
+            FETCHCONTENT_SOURCE_DIR_CDD-C
+            FETCHCONTENT_SOURCE_DIR_CFS
+            FETCHCONTENT_SOURCE_DIR_PARSON)
+        if (DEFINED ${_fc_var})
+            set(_unused "${${_fc_var}}")
+        endif ()
+    endforeach ()
+endfunction()
+_c_str_span_declare_options()
 
-string(TOUPPER "${${PROJECT_PREFIX}_CHARSET}" _charset_upper)
-if (_charset_upper STREQUAL "UNICODE")
-    target_compile_definitions(
-            "${PROJECT_NAME}_compiler_flags"
-            INTERFACE
-            "$<BUILD_INTERFACE:UNICODE;_UNICODE>"
-    )
-elseif (_charset_upper STREQUAL "ANSI" OR _charset_upper STREQUAL "MBCS")
-    if (WIN32 OR MSVC)
-        target_compile_definitions(
-                "${PROJECT_NAME}_compiler_flags"
-                INTERFACE
-                "$<BUILD_INTERFACE:_MBCS>"
-        )
-    endif ()
-endif ()
+#=================#
+# Build interface #
+#=================#
 
-string(TOUPPER "${${PROJECT_PREFIX}_THREADING}" _threading_upper)
-if (_threading_upper STREQUAL "ON" OR _threading_upper STREQUAL "MULTI" OR _threading_upper STREQUAL "MULTITHREADED")
-    target_compile_definitions(
-            "${PROJECT_NAME}_compiler_flags"
-            INTERFACE
-            "$<BUILD_INTERFACE:C_STR_SPAN_MULTI_THREADED=1>"
-    )
-elseif (_threading_upper STREQUAL "OFF" OR _threading_upper STREQUAL "SINGLE" OR _threading_upper STREQUAL "SINGLETHREADED")
-    target_compile_definitions(
-            "${PROJECT_NAME}_compiler_flags"
-            INTERFACE
-            "$<BUILD_INTERFACE:C_STR_SPAN_SINGLE_THREADED=1>"
-    )
-endif ()
+function(_c_str_span_setup_compiler_flags)
+    add_library(c_str_span_compiler_flags INTERFACE)
 
-set(_c_str_span_ipo_supported FALSE)
-set(_c_str_span_use_lld FALSE)
-if (CMAKE_INTERPROCEDURAL_OPTIMIZATION OR ${PROJECT_PREFIX}_LTO)
-    if (CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT APPLE AND NOT MSVC AND NOT WIN32)
-        find_program(_c_str_span_lld_prog NAMES ld.lld lld)
-        if (_c_str_span_lld_prog)
-            set(_c_str_span_use_lld TRUE)
+    if (CMAKE_SYSTEM_NAME STREQUAL "DOS" AND CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
+        get_filename_component(_cc_name "${CMAKE_C_COMPILER}" NAME)
+        if (_cc_name MATCHES [[^wcl(\.exe)?$]])
+            if (NOT CMAKE_C_FLAGS MATCHES "(^| )-m[smlchf]( |$)")
+                target_compile_options(c_str_span_compiler_flags INTERFACE -mm -zm -zc -zt=128)
+            endif ()
+            if (NOT CMAKE_EXE_LINKER_FLAGS MATCHES "stack=")
+                if (COMMAND target_link_options)
+                    target_link_options(c_str_span_compiler_flags INTERFACE "SHELL:option stack=16384")
+                else ()
+                    set_property(TARGET c_str_span_compiler_flags APPEND_STRING
+                        PROPERTY INTERFACE_C_STR_SPAN_LINK_FLAGS " option stack=16384")
+                endif ()
+            endif ()
         endif ()
     endif ()
-    include(CheckIPOSupported)
-    if (_c_str_span_use_lld)
-        set(_saved_exe_linker "${CMAKE_EXE_LINKER_FLAGS}")
-        set(_saved_shared_linker "${CMAKE_SHARED_LINKER_FLAGS}")
-        set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fuse-ld=lld")
-        set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -fuse-ld=lld")
+
+    if (MSVC)
+        set(_cmp0091 "")
+        if (POLICY CMP0091)
+            cmake_policy(GET CMP0091 _cmp0091)
+        endif ()
+        set(_cmp0092 "")
+        if (POLICY CMP0092)
+            cmake_policy(GET CMP0092 _cmp0092)
+        endif ()
+
+        if (NOT _cmp0092 STREQUAL "NEW" AND CMAKE_C_FLAGS MATCHES "[/-]W[0-4]")
+            string(REGEX REPLACE "[/-]W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
+            set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS}" PARENT_SCOPE)
+        endif ()
+
+        target_compile_options(c_str_span_compiler_flags INTERFACE -W4 -WX)
+        if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1910)
+            target_compile_options(c_str_span_compiler_flags INTERFACE -permissive-)
+        endif ()
+
+        string(TOUPPER "${C_STR_SPAN_CRT_LINKAGE}" _crt)
+        set(_msvc_rt "")
+        set(_rt_flag_base "")
+        if (_crt STREQUAL "STATIC")
+            set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+            set(_rt_flag_base "-MT")
+        elseif (_crt STREQUAL "SHARED" OR _crt STREQUAL "DYNAMIC")
+            set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+            set(_rt_flag_base "-MD")
+        elseif (NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY OR CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "")
+            if ((DEFINED VCPKG_CRT_LINKAGE AND VCPKG_CRT_LINKAGE STREQUAL "static")
+                    OR (DEFINED VCPKG_TARGET_TRIPLET AND VCPKG_TARGET_TRIPLET MATCHES "-static$" AND NOT DEFINED VCPKG_CRT_LINKAGE))
+                set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+                set(_rt_flag_base "-MT")
+            endif ()
+        endif ()
+
+        if (_msvc_rt)
+            if (_cmp0091 STREQUAL "NEW")
+                set_property(TARGET c_str_span_compiler_flags
+                    PROPERTY INTERFACE_C_STR_SPAN_MSVC_RT "${_msvc_rt}")
+            else ()
+                foreach (_var IN ITEMS
+                        CMAKE_C_FLAGS CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE
+                        CMAKE_C_FLAGS_MINSIZEREL CMAKE_C_FLAGS_RELWITHDEBINFO)
+                    if (DEFINED ${_var})
+                        string(REGEX REPLACE "[/-]M[TD]d?" "" ${_var} "${${_var}}")
+                        set(${_var} "${${_var}}" PARENT_SCOPE)
+                    endif ()
+                endforeach ()
+                target_compile_options(c_str_span_compiler_flags INTERFACE
+                    "$<$<CONFIG:Debug>:${_rt_flag_base}d>"
+                    "$<$<NOT:$<CONFIG:Debug>>:${_rt_flag_base}>"
+                )
+            endif ()
+        endif ()
+
+        string(TOUPPER "${C_STR_SPAN_MSVC_RTC}" _rtc)
+        if (_rtc STREQUAL "OFF" OR _rtc STREQUAL "NONE" OR C_STR_SPAN_MSVC_RTC MATCHES "^RTC(1|s|u|su|us)$")
+            foreach (_var IN ITEMS
+                    CMAKE_C_FLAGS CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE
+                    CMAKE_C_FLAGS_MINSIZEREL CMAKE_C_FLAGS_RELWITHDEBINFO)
+                if (DEFINED ${_var})
+                    string(REGEX REPLACE "[/-]RTC[1su]+" "" ${_var} "${${_var}}")
+                    set(${_var} "${${_var}}" PARENT_SCOPE)
+                endif ()
+            endforeach ()
+            if (C_STR_SPAN_MSVC_RTC MATCHES "^RTC(1|s|u|su|us)$")
+                target_compile_options(c_str_span_compiler_flags INTERFACE
+                    "$<$<CONFIG:Debug>:/${C_STR_SPAN_MSVC_RTC}>")
+            endif ()
+        endif ()
+    elseif (CMAKE_C_COMPILER_ID MATCHES "^(GNU|LCC|Clang|AppleClang|ARMClang)$")
+        target_compile_options(c_str_span_compiler_flags INTERFACE
+            -Werror -Wall -Wextra -Wpedantic -Wshadow -Wformat=2
+            -Wconversion -Wsign-conversion -Wcast-align
+            -Wstrict-prototypes -Wold-style-definition
+            -Wmissing-prototypes -Wmissing-declarations
+            -Wundef -Wpointer-arith -Wcast-qual -Wwrite-strings
+        )
+        if (CMAKE_C_COMPILER_ID MATCHES "Clang")
+            target_compile_options(c_str_span_compiler_flags INTERFACE -Wshorten-64-to-32)
+        endif ()
+
+        if (C_STR_SPAN_COVERAGE OR CODE_COVERAGE)
+            target_compile_options(c_str_span_compiler_flags INTERFACE
+                "$<$<CONFIG:Debug>:-fprofile-arcs>"
+                "$<$<CONFIG:Debug>:-ftest-coverage>"
+            )
+            if (COMMAND target_link_options)
+                target_link_options(c_str_span_compiler_flags INTERFACE "$<$<CONFIG:Debug>:--coverage>")
+            else ()
+                target_link_libraries(c_str_span_compiler_flags INTERFACE "$<$<CONFIG:Debug>:--coverage>")
+            endif ()
+        endif ()
     endif ()
-    check_ipo_supported(RESULT _c_str_span_ipo_supported)
-    if (_c_str_span_use_lld)
-        set(CMAKE_EXE_LINKER_FLAGS "${_saved_exe_linker}")
-        set(CMAKE_SHARED_LINKER_FLAGS "${_saved_shared_linker}")
-        unset(_saved_exe_linker)
-        unset(_saved_shared_linker)
+
+    if (MINGW)
+        target_compile_definitions(c_str_span_compiler_flags INTERFACE __USE_MINGW_ANSI_STDIO=1)
     endif ()
-endif ()
+
+    string(TOUPPER "${C_STR_SPAN_CHARSET}" _charset)
+    if (_charset STREQUAL "UNICODE")
+        target_compile_definitions(c_str_span_compiler_flags INTERFACE UNICODE _UNICODE)
+    elseif ((_charset STREQUAL "ANSI" OR _charset STREQUAL "MBCS") AND (WIN32 OR MSVC))
+        target_compile_definitions(c_str_span_compiler_flags INTERFACE _MBCS)
+    endif ()
+
+    string(TOUPPER "${C_STR_SPAN_THREADING}" _threading)
+    if (_threading MATCHES "^(ON|MULTI|MULTITHREADED)$")
+        target_compile_definitions(c_str_span_compiler_flags INTERFACE C_STR_SPAN_MULTI_THREADED=1)
+    elseif (_threading MATCHES "^(OFF|SINGLE|SINGLETHREADED)$")
+        target_compile_definitions(c_str_span_compiler_flags INTERFACE C_STR_SPAN_SINGLE_THREADED=1)
+    endif ()
+
+    if (NOT WIN32 AND NOT MSVC AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS")
+        find_library(_c_str_span_libm m)
+        mark_as_advanced(_c_str_span_libm)
+        if (_c_str_span_libm)
+            target_link_libraries(c_str_span_compiler_flags INTERFACE m)
+            set_property(TARGET c_str_span_compiler_flags PROPERTY INTERFACE_C_STR_SPAN_NEED_LIBM TRUE)
+        endif ()
+    endif ()
+
+    if (CMAKE_INTERPROCEDURAL_OPTIMIZATION OR C_STR_SPAN_LTO)
+        set(_use_lld FALSE)
+        if (CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT APPLE AND NOT MSVC AND NOT WIN32)
+            find_program(_c_str_span_lld NAMES ld.lld lld)
+            mark_as_advanced(_c_str_span_lld)
+            if (_c_str_span_lld)
+                set(_use_lld TRUE)
+                string(APPEND CMAKE_EXE_LINKER_FLAGS " -fuse-ld=lld")
+                string(APPEND CMAKE_SHARED_LINKER_FLAGS " -fuse-ld=lld")
+            endif ()
+        endif ()
+        include(CheckIPOSupported)
+        check_ipo_supported(RESULT _ipo_ok LANGUAGES C)
+        if (_ipo_ok)
+            set_property(TARGET c_str_span_compiler_flags PROPERTY INTERFACE_C_STR_SPAN_IPO TRUE)
+            if (_use_lld)
+                if (COMMAND target_link_options)
+                    target_link_options(c_str_span_compiler_flags INTERFACE "-fuse-ld=lld")
+                else ()
+                    set_property(TARGET c_str_span_compiler_flags APPEND_STRING
+                        PROPERTY INTERFACE_C_STR_SPAN_LINK_FLAGS " -fuse-ld=lld")
+                endif ()
+            endif ()
+        endif ()
+    endif ()
+endfunction()
+_c_str_span_setup_compiler_flags()
 
 function(c_str_span_configure_target target_name)
-    target_link_libraries("${target_name}" PRIVATE "$<BUILD_INTERFACE:${PROJECT_NAME}_compiler_flags>")
+    target_link_libraries("${target_name}" PRIVATE "$<BUILD_INTERFACE:c_str_span_compiler_flags>")
 
     set_target_properties("${target_name}" PROPERTIES
-            C_STANDARD 90
-            C_VISIBILITY_PRESET hidden
-            VISIBILITY_INLINES_HIDDEN ON
+        C_STANDARD 90
+        C_VISIBILITY_PRESET hidden
     )
     if (NOT CMAKE_C_COMPILER_ID STREQUAL "OpenWatcom")
         set_property(TARGET "${target_name}" PROPERTY C_EXTENSIONS OFF)
@@ -285,109 +275,85 @@ function(c_str_span_configure_target target_name)
         endif ()
     endif ()
 
-    if (MSVC AND DEFINED _c_str_span_msvc_runtime_library)
-        set_property(TARGET "${target_name}" PROPERTY MSVC_RUNTIME_LIBRARY "${_c_str_span_msvc_runtime_library}")
+    get_target_property(_msvc_rt c_str_span_compiler_flags INTERFACE_C_STR_SPAN_MSVC_RT)
+    if (_msvc_rt)
+        set_property(TARGET "${target_name}" PROPERTY MSVC_RUNTIME_LIBRARY "${_msvc_rt}")
     endif ()
 
-    get_target_property(_target_type "${target_name}" TYPE)
-    if (_c_str_span_ipo_supported)
+    get_target_property(_ipo c_str_span_compiler_flags INTERFACE_C_STR_SPAN_IPO)
+    if (_ipo)
         set_property(TARGET "${target_name}" PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
-        if (_c_str_span_use_lld AND (_target_type STREQUAL "EXECUTABLE" OR _target_type STREQUAL "SHARED_LIBRARY" OR _target_type STREQUAL "MODULE_LIBRARY"))
-            if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.13")
-                target_link_options("${target_name}" PRIVATE "-fuse-ld=lld")
-            else ()
-                set_property(TARGET "${target_name}" APPEND_STRING PROPERTY LINK_FLAGS " -fuse-ld=lld")
-            endif ()
-        endif ()
     endif ()
 
-    if (_c_str_span_dos_watcom_link_flags AND _target_type STREQUAL "EXECUTABLE")
-        if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.13")
-            target_link_options("${target_name}" PRIVATE "SHELL:option stack=16384")
-        else ()
-            set_property(TARGET "${target_name}" APPEND_STRING PROPERTY LINK_FLAGS " option stack=16384")
-        endif ()
+    get_target_property(_type "${target_name}" TYPE)
+    get_target_property(_link_flags c_str_span_compiler_flags INTERFACE_C_STR_SPAN_LINK_FLAGS)
+    if (_link_flags AND _type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
+        set_property(TARGET "${target_name}" APPEND_STRING PROPERTY LINK_FLAGS "${_link_flags}")
     endif ()
 
-    if (_c_str_span_is_top_level)
-        if (CMAKE_SYSTEM_NAME STREQUAL "Windows"
-                OR CMAKE_SYSTEM_NAME STREQUAL "CYGWIN"
-                OR CMAKE_SYSTEM_NAME MATCHES "MINGW.*")
-            set(_default_archive_dir "${PROJECT_BINARY_DIR}")
-            set(_default_runtime_dir "${PROJECT_BINARY_DIR}")
-            set(_default_library_dir "${PROJECT_BINARY_DIR}")
+    get_target_property(_need_libm c_str_span_compiler_flags INTERFACE_C_STR_SPAN_NEED_LIBM)
+    if (_need_libm AND _type STREQUAL "STATIC_LIBRARY")
+        target_link_libraries("${target_name}" PRIVATE m)
+    endif ()
+
+    if (c_str_span_IS_TOP_LEVEL)
+        if (WIN32 OR CYGWIN OR MSYS)
+            set(_lib_dir "${PROJECT_BINARY_DIR}")
+            set(_bin_dir "${PROJECT_BINARY_DIR}")
         else ()
-            set(_default_archive_dir "${PROJECT_BINARY_DIR}/lib")
-            set(_default_runtime_dir "${PROJECT_BINARY_DIR}/bin")
-            set(_default_library_dir "${PROJECT_BINARY_DIR}/lib")
+            set(_lib_dir "${PROJECT_BINARY_DIR}/lib")
+            set(_bin_dir "${PROJECT_BINARY_DIR}/bin")
         endif ()
         if (NOT DEFINED CMAKE_ARCHIVE_OUTPUT_DIRECTORY)
-            set_property(TARGET "${target_name}" PROPERTY ARCHIVE_OUTPUT_DIRECTORY "${_default_archive_dir}")
-        endif ()
-        if (NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
-            set_property(TARGET "${target_name}" PROPERTY RUNTIME_OUTPUT_DIRECTORY "${_default_runtime_dir}")
+            set_property(TARGET "${target_name}" PROPERTY ARCHIVE_OUTPUT_DIRECTORY "${_lib_dir}")
         endif ()
         if (NOT DEFINED CMAKE_LIBRARY_OUTPUT_DIRECTORY)
-            set_property(TARGET "${target_name}" PROPERTY LIBRARY_OUTPUT_DIRECTORY "${_default_library_dir}")
+            set_property(TARGET "${target_name}" PROPERTY LIBRARY_OUTPUT_DIRECTORY "${_lib_dir}")
+        endif ()
+        if (NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+            set_property(TARGET "${target_name}" PROPERTY RUNTIME_OUTPUT_DIRECTORY "${_bin_dir}")
         endif ()
     endif ()
 endfunction()
-
-#===========#
-# Configure #
-#===========#
-
-if (NOT WIN32 AND NOT MSVC AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS")
-    find_library(MATH_LIBRARY m)
-endif ()
-
-configure_file(
-        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.h.in"
-        "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.h"
-)
 
 #=============#
 # Sub-targets #
 #=============#
 
-add_subdirectory("${PROJECT_NAME}")
+configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/config.h.in"
+    "${PROJECT_BINARY_DIR}/c_str_spanConfig.h"
+    @ONLY
+)
 
-if (${PROJECT_PREFIX}_BUILD_TESTING)
-    if (_c_str_span_is_top_level)
+add_subdirectory(c_str_span)
+
+if (C_STR_SPAN_BUILD_TESTING)
+    if (c_str_span_IS_TOP_LEVEL)
         include(CTest)
         file(WRITE "${PROJECT_BINARY_DIR}/CTestCustom.cmake"
-            [[set(CTEST_CUSTOM_COVERAGE_EXCLUDE ".*tests/.*" ".*test_.*" ".*test\.c" ".*CMakeFiles.*" ".*greatest.*")]] "
-"
+            [[set(CTEST_CUSTOM_COVERAGE_EXCLUDE ".*tests/.*" ".*test_.*" ".*test\.c" ".*CMakeFiles.*" ".*greatest.*")]] "\n"
         )
-        if (BUILD_TESTING)
-            message(STATUS "TESTS ENABLED")
-            add_subdirectory("${PROJECT_NAME}/tests")
-        else ()
-            message(STATUS "TESTS DISABLED: BUILD_TESTING is OFF")
-        endif ()
     else ()
         enable_testing()
-        add_subdirectory("${PROJECT_NAME}/tests")
     endif ()
-elseif (_c_str_span_is_top_level)
-    message(STATUS "TESTS DISABLED: ${PROJECT_PREFIX}_BUILD_TESTING is OFF")
+
+    if (NOT c_str_span_IS_TOP_LEVEL OR BUILD_TESTING)
+        add_subdirectory(c_str_span/tests)
+    endif ()
 endif ()
 
 #===========#
 # Install   #
 #===========#
 
-if (${PROJECT_PREFIX}_INSTALL)
-    install(
-            FILES "${PROJECT_BINARY_DIR}/${PROJECT_NAME}Config.h"
-            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
-    )
+if (C_STR_SPAN_INSTALL)
     if (NOT CMAKE_CROSSCOMPILING)
         include(InstallRequiredSystemLibraries)
     endif ()
 
-    if (_c_str_span_is_top_level)
-        set(CPACK_BUNDLE_NAME "${PROJECT_NAME}")
+    if (c_str_span_IS_TOP_LEVEL)
+        set(CPACK_BUNDLE_NAME "c_str_span")
         set(CPACK_PACKAGE_VENDOR "SamuelMarks")
         set(CPACK_PACKAGE_DESCRIPTION "UTF-8 replacement for C strings, supporting zero-copy use-cases (non-null-terminated).")
         set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "${CPACK_PACKAGE_DESCRIPTION}")
@@ -397,9 +363,9 @@ if (${PROJECT_PREFIX}_INSTALL)
             set(CPACK_PACKAGE_ICON "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CustomVolumeIcon.icns")
         endif ()
         set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE-MIT")
-        set(CPACK_PACKAGE_VERSION_MAJOR "${${PROJECT_NAME}_VERSION_MAJOR}")
-        set(CPACK_PACKAGE_VERSION_MINOR "${${PROJECT_NAME}_VERSION_MINOR}")
-        set(CPACK_PACKAGE_VERSION_PATCH "${${PROJECT_NAME}_VERSION_PATCH}")
+        set(CPACK_PACKAGE_VERSION_MAJOR "${PROJECT_VERSION_MAJOR}")
+        set(CPACK_PACKAGE_VERSION_MINOR "${PROJECT_VERSION_MINOR}")
+        set(CPACK_PACKAGE_VERSION_PATCH "${PROJECT_VERSION_PATCH}")
         set(CPACK_RESOURCE_FILE_README "${CMAKE_CURRENT_SOURCE_DIR}/cmake/README.txt")
         set(CPACK_RESOURCE_FILE_WELCOME "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Welcome.txt")
         set(CPACK_PACKAGE_CONTACT "https://github.com/SamuelMarks/c-str-span")
@@ -409,23 +375,23 @@ if (${PROJECT_PREFIX}_INSTALL)
     include(CMakePackageConfigHelpers)
 
     configure_package_config_file(
-            "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Config.cmake.in"
-            "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
-            INSTALL_DESTINATION "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}"
-            NO_SET_AND_CHECK_MACRO
-            NO_CHECK_REQUIRED_COMPONENTS_MACRO
+        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Config.cmake.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/c_str_spanConfig.cmake"
+        INSTALL_DESTINATION "${CMAKE_INSTALL_DATADIR}/c_str_span"
+        NO_SET_AND_CHECK_MACRO
+        NO_CHECK_REQUIRED_COMPONENTS_MACRO
     )
 
     write_basic_package_version_file(
-            "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
-            VERSION "${${PROJECT_NAME}_VERSION}"
-            COMPATIBILITY AnyNewerVersion
+        "${CMAKE_CURRENT_BINARY_DIR}/c_str_spanConfigVersion.cmake"
+        VERSION "${PROJECT_VERSION}"
+        COMPATIBILITY AnyNewerVersion
     )
 
     install(
-            FILES
-            "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}Config.cmake"
-            "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}ConfigVersion.cmake"
-            DESTINATION "${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}"
+        FILES
+            "${CMAKE_CURRENT_BINARY_DIR}/c_str_spanConfig.cmake"
+            "${CMAKE_CURRENT_BINARY_DIR}/c_str_spanConfigVersion.cmake"
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/c_str_span"
     )
 endif ()

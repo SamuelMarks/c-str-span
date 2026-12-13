@@ -129,7 +129,7 @@ def get_doc_coverage(root):
             if (
                 symbol_re.match(line)
                 and "_az_" not in line
-                and "extern \"C\"" not in line
+                and 'extern "C"' not in line
             ):
                 symbols += 1
         total_symbols += symbols
@@ -195,7 +195,9 @@ def update_readme(root, test_cov, doc_cov):
     if re.search(license_regex, readme):
         readme = re.sub(license_regex, insert_str, readme, count=1)
     else:
-        readme = doc_shield + "\n" + (test_shield + "\n" if test_shield else "") + readme
+        readme = (
+            doc_shield + "\n" + (test_shield + "\n" if test_shield else "") + readme
+        )
 
     with open(readme_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(readme)

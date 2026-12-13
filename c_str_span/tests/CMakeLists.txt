@@ -1,114 +1,94 @@
-get_filename_component(EXEC_NAME "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
-set(EXEC_NAME "${PROJECT_NAME}_${EXEC_NAME}")
+function(_c_str_span_acquire_greatest)
+    if (TARGET greatest)
+        return()
+    endif ()
 
-#=======================#
-# Dependencies download #
-#=======================#
+    include(FetchContent)
+    set(_greatest_local "${CMAKE_CURRENT_SOURCE_DIR}/../../../greatest")
+    set(_fc_args "")
+    if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.18")
+        list(APPEND _fc_args SOURCE_SUBDIR __nonexistent_subdir__)
+    endif ()
 
-include(FetchContent)
-file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/patch_greatest.cmake" [[
-file(READ CMakeLists.txt content)
-string(REPLACE "CMAKE_SOURCE_DIR" "CMAKE_CURRENT_SOURCE_DIR" content "${content}")
-string(REPLACE "include(InstallRequiredSystemLibraries)" "" content "${content}")
-file(WRITE CMakeLists.txt "${content}")
-]])
-
-if (NOT TARGET greatest)
-    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../../greatest")
+    if (NOT FETCHCONTENT_SOURCE_DIR_GREATEST AND EXISTS "${_greatest_local}/greatest.h")
         message(STATUS "Fetching greatest from local directory")
+        FetchContent_Declare(greatest SOURCE_DIR "${_greatest_local}" ${_fc_args})
+    else ()
+        if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.24")
+            list(APPEND _fc_args DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+        endif ()
         FetchContent_Declare(
             greatest
-            SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../greatest"
-        )
-    else ()
-        FetchContent_Declare(
-            greatest
-            URL https://github.com/SamuelMarks/greatest/archive/refs/heads/master.tar.gz
-            DOWNLOAD_EXTRACT_TIMESTAMP true
-            PATCH_COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_BINARY_DIR}/patch_greatest.cmake"
+            URL "https://github.com/SamuelMarks/greatest/archive/refs/heads/master.tar.gz"
+            ${_fc_args}
         )
     endif ()
-    set(_old_build_testing "${BUILD_TESTING}")
-    set(BUILD_TESTING OFF)
-    if (NOT DEFINED CPACK_PACKAGE_DESCRIPTION_SUMMARY)
-        set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "")
-    endif ()
-    FetchContent_MakeAvailable(greatest)
-    set(BUILD_TESTING "${_old_build_testing}")
-    unset(_old_build_testing)
 
-    if (NOT TARGET greatest)
-        add_library(greatest INTERFACE)
-        target_include_directories(greatest INTERFACE "${greatest_SOURCE_DIR}")
-    endif ()
-endif ()
-
-#===========#
-# Configure #
-#===========#
-
-if (NOT DEFINED TARGET_ARCH)
-    if (CMAKE_SYSTEM_PROCESSOR)
-        set(TARGET_ARCH "${CMAKE_SYSTEM_PROCESSOR}")
+    if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.18")
+        FetchContent_MakeAvailable(greatest)
     else ()
-        set(TARGET_ARCH "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+        FetchContent_GetProperties(greatest)
+        if (NOT greatest_POPULATED)
+            FetchContent_Populate(greatest)
+        endif ()
     endif ()
-endif ()
-string(REGEX REPLACE "[^A-Za-z0-9_]" "_" TARGET_ARCH "${TARGET_ARCH}")
 
-configure_file("configure.h.in" "${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}_configure.h" @ONLY)
+    add_library(greatest INTERFACE)
+    target_include_directories(greatest INTERFACE "${greatest_SOURCE_DIR}")
+endfunction()
 
-#=============#
-# Test target #
-#=============#
+function(_c_str_span_configure_test_header)
+    if (DEFINED TARGET_ARCH AND NOT "${TARGET_ARCH}" STREQUAL "")
+        set(_arch "${TARGET_ARCH}")
+    elseif (CMAKE_SYSTEM_PROCESSOR)
+        set(_arch "${CMAKE_SYSTEM_PROCESSOR}")
+    elseif (CMAKE_HOST_SYSTEM_PROCESSOR)
+        set(_arch "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    else ()
+        set(_arch "UNKNOWN")
+    endif ()
+    string(REGEX REPLACE "[^A-Za-z0-9_]" "_" TARGET_ARCH "${_arch}")
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/configure.h.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/c_str_span_configure.h"
+        @ONLY
+    )
+endfunction()
 
-set(Header_Files "test_lib.h" "test_az_span.h" "c_str_span_crt_mock.h")
-source_group("${EXEC_NAME} Header Files" FILES "${Header_Files}")
+function(_c_str_span_add_test target_name)
+    add_executable("${target_name}")
+    target_sources("${target_name}" PRIVATE ${ARGN})
+    c_str_span_configure_target("${target_name}")
+    target_include_directories("${target_name}" BEFORE PRIVATE
+        "${CMAKE_CURRENT_BINARY_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    target_link_libraries("${target_name}" PRIVATE greatest)
+    add_test(
+        NAME "${target_name}"
+        COMMAND "${target_name}"
+        WORKING_DIRECTORY "${PROJECT_BINARY_DIR}"
+    )
+endfunction()
 
-set(Source_Files "test.c" "test_az_span.c")
-source_group("${EXEC_NAME} Source Files" FILES "${Source_Files}")
+_c_str_span_acquire_greatest()
+_c_str_span_configure_test_header()
 
-add_executable("${EXEC_NAME}" "${Header_Files}" "${Source_Files}")
-c_str_span_configure_target("${EXEC_NAME}")
-
-target_include_directories(
-        "${EXEC_NAME}"
-        BEFORE PRIVATE
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>"
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+_c_str_span_add_test(c_str_span_tests
+    c_str_span_crt_mock.h
+    test.c
+    test_az_span.c
+    test_az_span.h
+    test_lib.h
 )
+target_link_libraries(c_str_span_tests PRIVATE c_str_span::c_str_span)
 
-target_link_libraries(
-        "${EXEC_NAME}"
-        PRIVATE
-        "${PROJECT_NAME}::${PROJECT_NAME}"
-        greatest
+# test_coverage.c #includes the library .c files directly instead of linking c_str_span
+_c_str_span_add_test(c_str_span_tests_coverage
+    c_str_span_crt_mock.h
+    test_coverage.c
+    test_coverage_main.c
 )
-
-#=======#
-# CTest #
-#=======#
-
-add_test(NAME "${EXEC_NAME}"
-         COMMAND "${EXEC_NAME}"
-         WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
-
-add_executable("${EXEC_NAME}_coverage" "test_coverage_main.c" "test_coverage.c" "c_str_span_crt_mock.h")
-c_str_span_configure_target("${EXEC_NAME}_coverage")
-target_include_directories(
-        "${EXEC_NAME}_coverage"
-        BEFORE PRIVATE
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}>"
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/..>"
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/..>"
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>"
+target_include_directories(c_str_span_tests_coverage PRIVATE
+    "$<TARGET_PROPERTY:c_str_span,INTERFACE_INCLUDE_DIRECTORIES>"
 )
-# Notice we DO NOT link ${PROJECT_NAME} because test_coverage.c #includes the C files directly
-target_link_libraries("${EXEC_NAME}_coverage" PRIVATE greatest)
-if (MATH_LIBRARY)
-    target_link_libraries("${EXEC_NAME}_coverage" PRIVATE ${MATH_LIBRARY})
-endif ()
-add_test(NAME "${EXEC_NAME}_coverage"
-         COMMAND "${EXEC_NAME}_coverage"
-         WORKING_DIRECTORY "${PROJECT_BINARY_DIR}")
