@@ -9,6 +9,37 @@ def get_root_dir():
     return Path(__file__).resolve().parent.parent
 
 
+def _is_coverage_enabled_in_cache(build_dir):
+    cache_file = build_dir / "CMakeCache.txt"
+    if not cache_file.exists():
+        return False
+    text = cache_file.read_text(encoding="utf-8", errors="ignore")
+    return (
+        "C_STR_SPAN_COVERAGE:BOOL=ON" in text
+        or "CODE_COVERAGE:BOOL=ON" in text
+        or "--coverage" in text
+        or "-ftest-coverage" in text
+    )
+
+
+def _detect_gcov_executable(build_dir):
+    cache_file = build_dir / "CMakeCache.txt"
+    if not cache_file.exists():
+        return None
+    text = cache_file.read_text(encoding="utf-8", errors="ignore")
+    m = re.search(r"^CMAKE_C_COMPILER:(?:FILEPATH|STRING)=(.+)$", text, re.MULTILINE)
+    if not m:
+        return None
+    cc_path = Path(m.group(1).strip())
+    cc_name = cc_path.name
+    ver_match = re.match(r"^(?:.*-)?gcc-(\d+(?:\.\d+)*)$", cc_name)
+    if ver_match:
+        candidate = cc_path.parent / f"gcov-{ver_match.group(1)}"
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
 def find_best_build_dir(root):
     build_dirs = (
         list(root.glob("build*"))
@@ -16,20 +47,17 @@ def find_best_build_dir(root):
         + list(root.glob("out/build/*"))
     )
     best_dir = None
-    max_gcno = -1
+    best_key = (-1, -1)
 
     for d in build_dirs:
         if d.is_dir() and (d / "CTestTestfile.cmake").exists():
             gcno_count = len(list(d.rglob("*.gcno")))
-            if gcno_count > max_gcno:
-                max_gcno = gcno_count
+            cov_flag = 1 if _is_coverage_enabled_in_cache(d) else 0
+            key = (cov_flag if gcno_count > 0 else 0, gcno_count)
+            if key > best_key:
+                best_key = key
                 best_dir = d
 
-    if not best_dir:
-        for d in build_dirs:
-            if d.is_dir() and (d / "CTestTestfile.cmake").exists():
-                best_dir = d
-                break
     return best_dir
 
 
@@ -59,26 +87,42 @@ def get_test_coverage(root, build_dir):
     if not build_dir:
         return get_existing_test_coverage(root)
 
-    gcda_files = list(build_dir.rglob("*.gcda"))
-    if not gcda_files:
-        try:
-            subprocess.run(
-                ["ctest", "-C", "Debug"],
-                cwd=build_dir,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except (FileNotFoundError, OSError):
-            pass
-
-    # Try gcovr first for better Windows (MinGW) support
     try:
-        result = subprocess.run(
-            ["gcovr", "--print-summary"], cwd=build_dir, capture_output=True, text=True
+        subprocess.run(
+            ["ctest", "-C", "Debug"],
+            cwd=build_dir,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
         )
-        match = re.search(r"lines:\s*([0-9]+(?:\.[0-9]+)?)(?:%)?", result.stdout)
-        if match and "(0 out of 0)" not in result.stdout:
-            return match.group(1)
+    except (FileNotFoundError, OSError):
+        pass
+
+    # Try gcovr first for better Windows (MinGW) and branch coverage support
+    try:
+        cmd = [
+            "gcovr",
+            "-r",
+            str(root),
+            str(build_dir),
+            "--filter",
+            r"c_str_span/",
+            "--exclude",
+            r"c_str_span/tests/",
+            "--print-summary",
+        ]
+        gcov_exe = _detect_gcov_executable(build_dir)
+        if gcov_exe:
+            cmd.extend(["--gcov-executable", gcov_exe])
+        result = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        line_match = re.search(r"lines:\s*([0-9]+(?:\.[0-9]+)?)(?:%)?", result.stdout)
+        branch_match = re.search(
+            r"branches:\s*([0-9]+(?:\.[0-9]+)?)(?:%)?", result.stdout
+        )
+        if line_match and "(0 out of 0)" not in result.stdout:
+            pct = float(line_match.group(1))
+            if branch_match and "(0 out of 0)" not in branch_match.group(0):
+                pct = min(pct, float(branch_match.group(1)))
+            return f"{pct:.2f}"
     except (FileNotFoundError, OSError):
         pass
 

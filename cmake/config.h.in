@@ -1,9 +1,27 @@
+/**
+ * @file
+ *
+ * @brief Version configuration macros for c_str_span.
+ */
+
 #ifndef C_STR_SPAN_CONFIG_H
 #define C_STR_SPAN_CONFIG_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif /* __cplusplus */
+
+/** @brief Major version number of c_str_span. */
 #define C_STR_SPAN_VERSION_MAJOR @c_str_span_VERSION_MAJOR@
+/** @brief Minor version number of c_str_span. */
 #define C_STR_SPAN_VERSION_MINOR @c_str_span_VERSION_MINOR@
+/** @brief Patch version number of c_str_span. */
 #define C_STR_SPAN_VERSION_PATCH @c_str_span_VERSION_PATCH@
+/** @brief String representation of the c_str_span version. */
 #define C_STR_SPAN_VERSION       "@c_str_span_VERSION@"
+
+#ifdef __cplusplus
+}
+#endif /* __cplusplus */
 
 #endif /* !C_STR_SPAN_CONFIG_H */

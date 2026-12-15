@@ -122,6 +122,8 @@ extern C_STR_SPAN_EXPORT AZ_NODISCARD az_span az_span_create(uint8_t *ptr,
  *
  * `void some_function(const az_span span);`
  *
+ * @param[in] STRING_LITERAL A C string literal.
+ * @return An #az_span over \p STRING_LITERAL (excluding the null terminator).
  */
 #define AZ_SPAN_FROM_STR(STRING_LITERAL)                                       \
   az_span_create_from_str_of_size(STRING_LITERAL,                              \
@@ -151,6 +153,9 @@ extern C_STR_SPAN_EXPORT AZ_NODISCARD az_span az_span_create(uint8_t *ptr,
  * `uint8_t buffer[1024];`
  *
  * `some_function(AZ_SPAN_FROM_BUFFER(buffer));  [Size = 1024]`
+ *
+ * @param[in] BYTE_BUFFER A fixed-size byte array (`uint8_t[]` or `char[]`).
+ * @return An #az_span over the entire \p BYTE_BUFFER array.
  *
  * @remarks BYTE_BUFFER MUST be an array defined like `uint8_t buffer[10];` and
  * not `uint8_t * buffer`
@@ -298,8 +303,10 @@ az_span_is_content_equal_ignoring_case(az_span span1, az_span span2);
  * @param[in] source The #az_span containing the not-0-terminated string to copy
  into \p destination.
  *
- * @return #AZ_OK on success, or #AZ_ERROR_NOT_ENOUGH_SPACE if \p
- * destination_max_size is too small.
+ * @return #AZ_OK on success (truncating and null-terminating if \p
+ * destination_max_size is smaller than `az_span_size(source) + 1`), or
+ * #AZ_ERROR_ARG if the underlying memory move fails (setting `destination[0]`
+ * to `'\0'`).
  *
  * @remarks The buffer referred to by \p destination must have a size that is at
  least 1 byte bigger
@@ -340,8 +347,10 @@ az_span_find(az_span source, az_span target, size_t *out_index);
  * @param[out] out_span The #az_span representing the remaining portion of \p
  * destination after the copy.
  *
- * @return An #az_span that is a slice of the \p destination #az_span (i.e. the
- * remainder) after the source bytes have been copied.
+ * @return #AZ_OK on success, #AZ_ERROR_NOT_ENOUGH_SPACE if \p destination is
+ * smaller than \p source (copying up to `az_span_size(destination)` bytes), or
+ * #AZ_ERROR_ARG if the underlying memory move fails (setting \p out_span to \p
+ * destination).
  *
  * @remarks This function assumes that the \p destination has a large enough
  * size to hold the \p source.
@@ -363,9 +372,8 @@ az_span_copy(az_span destination, az_span source, az_span *out_span);
  * @param[out] out_span The #az_span representing the remaining portion of \p
  * destination after the copy.
  *
- * @return An #az_span that is a slice of the \p destination #az_span (i.e. the
- * remainder) after the
- * \p byte has been copied.
+ * @return #AZ_OK on success, or #AZ_ERROR_NOT_ENOUGH_SPACE if \p destination
+ * is empty (setting \p out_span to \p destination).
  *
  * @remarks The function assumes that the \p destination has a large enough size
  * to hold one more byte.
@@ -486,6 +494,10 @@ az_span_atod(az_span source, double *out_number);
  * @retval #AZ_OK Success.
  * @retval #AZ_ERROR_NOT_ENOUGH_SPACE The \p destination is not big enough to
  * contain the copied bytes.
+ * @retval #AZ_ERROR_ARG Formatting or memory copy failed.
+ *
+ * @remark On failure, \p destination is left unmodified and \p out_span is set
+ * to \p destination.
  */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core
 az_span_i32toa(az_span destination, int32_t source, az_span *out_span);
@@ -504,6 +516,10 @@ az_span_i32toa(az_span destination, int32_t source, az_span *out_span);
  * @retval #AZ_OK Success.
  * @retval #AZ_ERROR_NOT_ENOUGH_SPACE The \p destination is not big enough to
  * contain the copied bytes.
+ * @retval #AZ_ERROR_ARG Formatting or memory copy failed.
+ *
+ * @remark On failure, \p destination is left unmodified and \p out_span is set
+ * to \p destination.
  */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core
 az_span_u32toa(az_span destination, uint32_t source, az_span *out_span);
@@ -522,6 +538,10 @@ az_span_u32toa(az_span destination, uint32_t source, az_span *out_span);
  * @retval #AZ_OK Success.
  * @retval #AZ_ERROR_NOT_ENOUGH_SPACE The \p destination is not big enough to
  * contain the copied bytes.
+ * @retval #AZ_ERROR_ARG Formatting or memory copy failed.
+ *
+ * @remark On failure, \p destination is left unmodified and \p out_span is set
+ * to \p destination.
  */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core
 az_span_i64toa(az_span destination, int64_t source, az_span *out_span);
@@ -540,6 +560,10 @@ az_span_i64toa(az_span destination, int64_t source, az_span *out_span);
  * @retval #AZ_OK Success.
  * @retval #AZ_ERROR_NOT_ENOUGH_SPACE The \p destination is not big enough to
  * contain the copied bytes.
+ * @retval #AZ_ERROR_ARG Formatting or memory copy failed.
+ *
+ * @remark On failure, \p destination is left unmodified and \p out_span is set
+ * to \p destination.
  */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core
 az_span_u64toa(az_span destination, uint64_t source, az_span *out_span);

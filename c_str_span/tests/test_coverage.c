@@ -1,7 +1,7 @@
 /* clang-format off */
-#define AZ_NO_PRECONDITION_CHECKING
-#define C_STR_SPAN_STATIC_DEFINE
+#ifndef DEBUG
 #define DEBUG 1
+#endif
 #include "c_str_precondition_internal.h"
 #include "c_str_span.h"
 #include "c_str_span_internal.h"
@@ -87,6 +87,13 @@ TEST test_az_span_copy_small_destination(void) {
   /* az_span_copy truncates if destination is too small */
   ASSERT_EQ(0, az_span_size(result));
   ASSERT_MEM_EQ("he", dest_buf, 2);
+
+  /* Empty destination avoids NULL memmove and restores out_span */
+  result = src;
+  rc = az_span_copy(az_span_empty(), src, &result);
+  ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, rc);
+  ASSERT_EQ(0, az_span_size(result));
+  ASSERT_EQ((uint8_t *)NULL, az_span_ptr(result));
   PASS();
 }
 
@@ -96,6 +103,12 @@ TEST test_az_span_to_str_small_buffer(void) {
   enum az_result_core rc = az_span_to_str(buf, 3, src);
   ASSERT_EQ(AZ_OK, rc);
   ASSERT_STR_EQ("he", buf);
+
+  /* Test size 1 buffer (0 content bytes + null terminator) */
+  buf[0] = 'X';
+  rc = az_span_to_str(buf, 1, src);
+  ASSERT_EQ(AZ_OK, rc);
+  ASSERT_STR_EQ("", buf);
 
   /* Test size 0 buffer */
   rc = az_span_to_str(buf, 0, src);
@@ -186,11 +199,29 @@ TEST test_az_span_copy_u8_empty(void) {
 TEST test_az_span_url_encode_all_chars(void) {
   uint8_t buf[100];
   az_span dest = az_span_create(buf, 100);
-  az_span src = AZ_SPAN_FROM_STR("-._~");
+  az_span src = AZ_SPAN_FROM_STR("-._~09Az !:@");
   ptrdiff_t out_len;
+  size_t calc_len = 0;
+  ASSERT_EQ(AZ_OK, _az_span_url_encode_calc_length(src, &calc_len));
+  ASSERT_EQ(20, calc_len);
   ASSERT_EQ(AZ_OK, _az_span_url_encode(dest, src, &out_len));
-  ASSERT_EQ(4, out_len);
-  ASSERT_MEM_EQ("-._~", buf, 4);
+  ASSERT_EQ(20, out_len);
+  ASSERT_MEM_EQ("-._~09Az%20%21%3A%40", buf, 20);
+
+  /* High bytes (>= 0xA0) and hex digits A..F in both upper and lower nibbles */
+  {
+    uint8_t high_bytes[3];
+    az_span high_src;
+    high_bytes[0] = 0xABU;
+    high_bytes[1] = 0x0FU;
+    high_bytes[2] = 0xF0U;
+    high_src = az_span_create(high_bytes, sizeof(high_bytes));
+    ASSERT_EQ(AZ_OK, _az_span_url_encode_calc_length(high_src, &calc_len));
+    ASSERT_EQ(9, calc_len);
+    ASSERT_EQ(AZ_OK, _az_span_url_encode(dest, high_src, &out_len));
+    ASSERT_EQ(9, out_len);
+    ASSERT_MEM_EQ("%AB%0F%F0", buf, 9);
+  }
 
   /* Test small dest in url_encode.
      Destination size (2) is >= source size (2), so it passes precondition.
@@ -200,7 +231,20 @@ TEST test_az_span_url_encode_all_chars(void) {
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE,
             _az_span_url_encode(dest, AZ_SPAN_FROM_STR("  "), &out_len));
 
+  /* Partial encoded bytes are scrubbed when space runs out mid-encode */
+  memset(buf, 'Z', 4);
+  dest = az_span_create(buf, 3);
+  out_len = 77;
+  ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE,
+            _az_span_url_encode(dest, AZ_SPAN_FROM_STR(" a"), &out_len));
+  ASSERT_EQ(0, out_len);
+  ASSERT_EQ(0, buf[0]);
+  ASSERT_EQ(0, buf[1]);
+  ASSERT_EQ(0, buf[2]);
+  ASSERT_EQ('Z', buf[3]);
+
   /* "a" needs 1 byte, destination is 2 bytes, so it SHOULD WORK. */
+  dest = az_span_create(buf, 2);
   ASSERT_EQ(AZ_OK, _az_span_url_encode(dest, AZ_SPAN_FROM_STR("a"), &out_len));
 
 #ifndef __CYGWIN__
@@ -285,32 +329,56 @@ TEST test_all_errors(void) {
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u64toa(b, 0, &rem));
   b = az_span_create(buffer, 1);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u64toa(b, 12, &rem));
+  buffer[0] = 'Z';
+  buffer[1] = 'Z';
+  rem = az_span_empty();
   b = az_span_create(buffer, 2);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u64toa(b, 123, &rem));
+  ASSERT_EQ(2, az_span_size(rem));
+  ASSERT_EQ('Z', buffer[0]);
+  ASSERT_EQ('Z', buffer[1]);
 
   /* i64toa */
   b = az_span_create(buffer, 0);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_i64toa(b, -1, &rem));
   b = az_span_create(buffer, 1);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_i64toa(b, -12, &rem));
+  buffer[0] = 'Z';
+  buffer[1] = 'Z';
+  rem = az_span_empty();
   b = az_span_create(buffer, 2);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_i64toa(b, -123, &rem));
+  ASSERT_EQ(2, az_span_size(rem));
+  ASSERT_EQ('Z', buffer[0]);
+  ASSERT_EQ('Z', buffer[1]);
 
   /* u32toa */
   b = az_span_create(buffer, 0);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u32toa(b, 0, &rem));
   b = az_span_create(buffer, 1);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u32toa(b, 12, &rem));
+  buffer[0] = 'Z';
+  buffer[1] = 'Z';
+  rem = az_span_empty();
   b = az_span_create(buffer, 2);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u32toa(b, 123, &rem));
+  ASSERT_EQ(2, az_span_size(rem));
+  ASSERT_EQ('Z', buffer[0]);
+  ASSERT_EQ('Z', buffer[1]);
 
   /* i32toa */
   b = az_span_create(buffer, 0);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_i32toa(b, -1, &rem));
   b = az_span_create(buffer, 1);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_i32toa(b, -12, &rem));
+  buffer[0] = 'Z';
+  buffer[1] = 'Z';
+  rem = az_span_empty();
   b = az_span_create(buffer, 2);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_i32toa(b, -123, &rem));
+  ASSERT_EQ(2, az_span_size(rem));
+  ASSERT_EQ('Z', buffer[0]);
+  ASSERT_EQ('Z', buffer[1]);
 
   /* dtoa */
   b = az_span_create(buffer, 0);
@@ -343,105 +411,12 @@ TEST test_all_errors(void) {
 }
 
 #if defined(_MSC_VER)
-int g_mock_memcpy_s_fail = 0;
-int g_mock_memmove_s_fail = 0;
-int g_mock_sprintf_s_fail = 0;
-int g_mock_fprintf_s_fail = 0;
-int g_mock_vfprintf_s_fail = 0;
-
-int mock_memcpy_s(void *dest, size_t destsz, const void *src, size_t count) {
-  if (g_mock_memcpy_s_fail)
-    return -1;
-  return (memcpy_s)(dest, destsz, src, count);
-}
-int mock_memmove_s(void *dest, size_t destsz, const void *src, size_t count) {
-  if (g_mock_memmove_s_fail)
-    return -1;
-  return (memmove_s)(dest, destsz, src, count);
-}
-int mock_sprintf_s(char *buffer, size_t sizeOfBuffer, const char *format, ...) {
-  if (g_mock_sprintf_s_fail)
-    return -1;
-  {
-    va_list args;
-    int res;
-    va_start(args, format);
-    res = vsprintf_s(buffer, sizeOfBuffer, format, args);
-    va_end(args);
-    return res;
-  }
-}
-int mock_fprintf_s(FILE *stream, const char *format, ...) {
-  if (g_mock_fprintf_s_fail)
-    return -1;
-  {
-    va_list args;
-    int res;
-    va_start(args, format);
-    res = vfprintf_s(stream, format, args);
-    va_end(args);
-    return res;
-  }
-}
-int mock_vfprintf_s(FILE *stream, const char *format, va_list argptr) {
-  if (g_mock_vfprintf_s_fail)
-    return -1;
-  return (vfprintf_s)(stream, format, argptr);
-}
-
 #define memcpy_s mock_memcpy_s
 #define memmove_s mock_memmove_s
 #define sprintf_s mock_sprintf_s
 #define fprintf_s mock_fprintf_s
 #define vfprintf_s mock_vfprintf_s
-
 #else
-int g_mock_memcpy_fail = 0;
-int g_mock_memmove_fail = 0;
-int g_mock_sprintf_fail = 0;
-int g_mock_fprintf_fail = 0;
-int g_mock_vfprintf_fail = 0;
-
-void *mock_memcpy(void *dest, const void *src, size_t n) {
-  if (g_mock_memcpy_fail)
-    return NULL;
-  return (memcpy)(dest, src, n);
-}
-void *mock_memmove(void *dest, const void *src, size_t n) {
-  if (g_mock_memmove_fail)
-    return NULL;
-  return (memmove)(dest, src, n);
-}
-int mock_sprintf(char *str, const char *format, ...) {
-  if (g_mock_sprintf_fail)
-    return -1;
-  {
-    va_list args;
-    int res;
-    va_start(args, format);
-    res = vsprintf(str, format, args);
-    va_end(args);
-    return res;
-  }
-}
-int mock_fprintf(FILE *stream, const char *format, ...) {
-  if (g_mock_fprintf_fail)
-    return -1;
-  {
-    va_list args;
-    int res;
-    va_start(args, format);
-    res = vfprintf(stream, format, args);
-    va_end(args);
-    return res;
-  }
-}
-int mock_vfprintf(FILE *stream, const char *format, va_list arg) {
-  if (g_mock_vfprintf_fail)
-    return -1;
-  return (vfprintf)(stream, format, arg);
-}
-
 #ifdef memcpy
 #undef memcpy
 #endif
@@ -463,35 +438,6 @@ int mock_vfprintf(FILE *stream, const char *format, va_list arg) {
 #endif
 #define vfprintf mock_vfprintf
 #endif
-
-int g_mock_fputc_fail = 0;
-int g_mock_fputc_fail_call = 0;
-int g_mock_fputc_call_count = 0;
-int g_mock_fputs_fail = 0;
-int g_mock_modf_fail = 0;
-int g_mock_modf_call_count = 0;
-
-int mock_fputc(int character, FILE *stream) {
-  g_mock_fputc_call_count++;
-  if (g_mock_fputc_fail || (g_mock_fputc_fail_call > 0 &&
-                            g_mock_fputc_call_count == g_mock_fputc_fail_call))
-    return -1;
-  return (fputc)(character, stream);
-}
-int mock_fputs(const char *str, FILE *stream) {
-  if (g_mock_fputs_fail)
-    return -1;
-  return (fputs)(str, stream);
-}
-double mock_modf(double x, double *intpart) {
-  if (g_mock_modf_fail) {
-    if (g_mock_modf_call_count == 1) {
-      return -1.0;
-    }
-    g_mock_modf_call_count++;
-  }
-  return (modf)(x, intpart);
-}
 
 #ifdef fputc
 #undef fputc
@@ -620,6 +566,25 @@ TEST test_mock_failures(void) {
   rem = az_span_empty();
   ASSERT_EQ(AZ_ERROR_ARG, az_span_copy(b, AZ_SPAN_FROM_STR("123"), &rem));
   ASSERT_EQ(100, az_span_size(rem));
+  rem = az_span_empty();
+  ASSERT_EQ(AZ_ERROR_ARG, az_span_u64toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  rem = az_span_empty();
+  ASSERT_EQ(AZ_ERROR_ARG, az_span_i64toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  rem = az_span_empty();
+  ASSERT_EQ(AZ_ERROR_ARG, az_span_u32toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  rem = az_span_empty();
+  ASSERT_EQ(AZ_ERROR_ARG, az_span_i32toa(b, 123, &rem));
+  ASSERT_EQ(100, az_span_size(rem));
+  {
+    char cbuf[16];
+    cbuf[0] = 'Z';
+    ASSERT_EQ(AZ_ERROR_ARG,
+              az_span_to_str(cbuf, sizeof(cbuf), AZ_SPAN_FROM_STR("123")));
+    ASSERT_EQ('\0', cbuf[0]);
+  }
 #if defined(_MSC_VER)
   g_mock_memmove_s_fail = 0;
 #else
@@ -684,6 +649,31 @@ TEST test_mock_failures(void) {
     /* az_span_atod error paths */
     ASSERT_EQ(AZ_ERROR_ARG, az_span_atod(az_span_empty(), &vald));
     ASSERT_EQ(AZ_ERROR_ARG, az_span_atod(AZ_SPAN_FROM_STR("a"), &vald));
+
+    /* az_span_{u64,i64,u32,i32}toa error paths */
+    ASSERT_EQ(AZ_ERROR_ARG, az_span_u64toa(az_span_empty(), 1, &d_out));
+    ASSERT_EQ(AZ_ERROR_ARG, az_span_i64toa(az_span_empty(), -1, &d_out));
+    ASSERT_EQ(AZ_ERROR_ARG, az_span_u32toa(az_span_empty(), 1, &d_out));
+    ASSERT_EQ(AZ_ERROR_ARG, az_span_i32toa(az_span_empty(), -1, &d_out));
+
+    /* az_span_to_str error logging path */
+    {
+      char cbuf[16];
+      cbuf[0] = 'Z';
+#if defined(_MSC_VER)
+      g_mock_memmove_s_fail = 1;
+#else
+      g_mock_memmove_fail = 1;
+#endif
+      ASSERT_EQ(AZ_ERROR_ARG,
+                az_span_to_str(cbuf, sizeof(cbuf), AZ_SPAN_FROM_STR("123")));
+      ASSERT_EQ('\0', cbuf[0]);
+#if defined(_MSC_VER)
+      g_mock_memmove_s_fail = 0;
+#else
+      g_mock_memmove_fail = 0;
+#endif
+    }
 
     /* az_span_dtoa error paths */
     d_dest = az_span_create(d_buf, sizeof(d_buf));
@@ -786,41 +776,142 @@ TEST test_mock_failures(void) {
   PASS();
 }
 
+static int g_mock_oom_fail = 0;
+static int g_mock_oom_fail_after = 0;
+static int g_mock_oom_calls = 0;
+
+struct mock_oom_pool {
+  uint8_t storage[32];
+  size_t offset;
+};
+
 static int mock_allocator_oom(az_span_allocator_context *allocator_context,
                               az_span *out_next_destination) {
-  if (allocator_context != NULL && out_next_destination != NULL) {
-    if (allocator_context->minimum_required_size > 1024) {
-      *out_next_destination = az_span_empty();
-      return (int)AZ_ERROR_OUT_OF_MEMORY;
-    }
+  struct mock_oom_pool *pool;
+  size_t req;
+  size_t avail;
+
+  if (allocator_context == NULL || out_next_destination == NULL) {
+    return (int)AZ_ERROR_ARG;
   }
+
+  g_mock_oom_calls++;
+  if (g_mock_oom_fail ||
+      (g_mock_oom_fail_after > 0 && g_mock_oom_calls > g_mock_oom_fail_after)) {
+    *out_next_destination = az_span_empty();
+    return (int)AZ_ERROR_OUT_OF_MEMORY;
+  }
+
+  pool = (struct mock_oom_pool *)allocator_context->user_context;
+  if (pool == NULL) {
+    *out_next_destination = az_span_empty();
+    return (int)AZ_ERROR_OUT_OF_MEMORY;
+  }
+
+  pool->offset += (size_t)allocator_context->bytes_used;
+  req = allocator_context->minimum_required_size;
+  if (req == 0) {
+    req = 1;
+  }
+
+  if (pool->offset > sizeof(pool->storage)) {
+    *out_next_destination = az_span_empty();
+    return (int)AZ_ERROR_OUT_OF_MEMORY;
+  }
+  avail = sizeof(pool->storage) - pool->offset;
+  if (req > avail) {
+    *out_next_destination = az_span_empty();
+    return (int)AZ_ERROR_OUT_OF_MEMORY;
+  }
+
+  *out_next_destination = az_span_create(pool->storage + pool->offset, avail);
   return (int)AZ_OK;
 }
 
 TEST test_az_span_allocator_oom(void) {
+  az_span_allocator_fn alloc_fn = mock_allocator_oom;
+  struct mock_oom_pool pool;
   az_span_allocator_context ctx;
   az_span dest;
+  az_span rem;
   int rc;
 
-  ctx.user_context = NULL;
-  ctx.bytes_used = 0;
-  ctx.minimum_required_size = 2048;
+  memset(&pool, 0, sizeof(pool));
+  g_mock_oom_fail = 0;
+  g_mock_oom_fail_after = 0;
+  g_mock_oom_calls = 0;
 
+  /* Argument validation on allocator callback */
   dest = az_span_empty();
-  rc = mock_allocator_oom(&ctx, &dest);
+  rc = alloc_fn(NULL, &dest);
+  ASSERT_EQ((int)AZ_ERROR_ARG, rc);
+  ASSERT(az_result_failed(rc));
+
+  ctx.user_context = &pool;
+  ctx.bytes_used = 0;
+  ctx.minimum_required_size = 0;
+  rc = alloc_fn(&ctx, NULL);
+  ASSERT_EQ((int)AZ_ERROR_ARG, rc);
+
+  /* Immediate OOM fault injection */
+  g_mock_oom_fail = 1;
+  rc = alloc_fn(&ctx, &dest);
   ASSERT_EQ((int)AZ_ERROR_OUT_OF_MEMORY, rc);
-  ASSERT_EQ(0, (int)az_span_size(dest));
+  ASSERT(az_result_failed(rc));
+  ASSERT_EQ(0, az_span_size(dest));
+  g_mock_oom_fail = 0;
 
-  ctx.minimum_required_size = 512;
-  rc = mock_allocator_oom(&ctx, &dest);
+  /* Null backing pool triggers OOM */
+  ctx.user_context = NULL;
+  rc = alloc_fn(&ctx, &dest);
+  ASSERT_EQ((int)AZ_ERROR_OUT_OF_MEMORY, rc);
+  ASSERT_EQ(0, az_span_size(dest));
+
+  /* Successful multi-chunk non-contiguous allocation followed by N-th call OOM
+   */
+  ctx.user_context = &pool;
+  g_mock_oom_calls = 0;
+  g_mock_oom_fail_after = 2;
+
+  ctx.bytes_used = 0;
+  ctx.minimum_required_size = 0;
+  rc = alloc_fn(&ctx, &dest);
   ASSERT_EQ((int)AZ_OK, rc);
+  ASSERT(az_result_succeeded(rc));
+  ASSERT_EQ(sizeof(pool.storage), az_span_size(dest));
+  ASSERT_EQ(AZ_OK, az_span_copy(dest, AZ_SPAN_FROM_STR("hello"), &rem));
 
-  rc = mock_allocator_oom(NULL, &dest);
+  ctx.bytes_used = 5;
+  ctx.minimum_required_size = 6;
+  rc = alloc_fn(&ctx, &dest);
   ASSERT_EQ((int)AZ_OK, rc);
+  ASSERT_EQ(sizeof(pool.storage) - 5, az_span_size(dest));
+  ASSERT_EQ(AZ_OK, az_span_copy(dest, AZ_SPAN_FROM_STR("-world"), &rem));
+  ASSERT_MEM_EQ("hello-world", pool.storage, 11);
 
-  rc = mock_allocator_oom(&ctx, NULL);
-  ASSERT_EQ((int)AZ_OK, rc);
+  /* 3rd call hits g_mock_oom_fail_after == 2 */
+  ctx.bytes_used = 6;
+  ctx.minimum_required_size = 4;
+  rc = alloc_fn(&ctx, &dest);
+  ASSERT_EQ((int)AZ_ERROR_OUT_OF_MEMORY, rc);
+  ASSERT_EQ(0, az_span_size(dest));
 
+  /* Pool capacity exhaustion OOM */
+  g_mock_oom_fail_after = 0;
+  ctx.bytes_used = 6;
+  ctx.minimum_required_size = 1024;
+  rc = alloc_fn(&ctx, &dest);
+  ASSERT_EQ((int)AZ_ERROR_OUT_OF_MEMORY, rc);
+  ASSERT_EQ(0, az_span_size(dest));
+
+  /* Corrupted bytes_used exceeding pool size triggers OOM safely */
+  ctx.bytes_used = 64;
+  ctx.minimum_required_size = 1;
+  rc = alloc_fn(&ctx, &dest);
+  ASSERT_EQ((int)AZ_ERROR_OUT_OF_MEMORY, rc);
+  ASSERT_EQ(0, az_span_size(dest));
+
+  g_mock_oom_calls = 0;
   PASS();
 }
 

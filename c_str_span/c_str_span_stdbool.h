@@ -11,13 +11,14 @@
 #define C_STR_SPAN_STDBOOL_H
 
 /* clang-format off */
-#if defined(__cplusplus) ||                                                    \
-    (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||              \
+#if !defined(__cplusplus)
+#if (defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L) ||              \
     (defined(_MSC_VER) && _MSC_VER >= 1800)
 #include <stdbool.h>
 #else
 #include <stdlib.h>
 #endif
+#endif /* !defined(__cplusplus) */
 /* clang-format on */
 
 #ifdef __cplusplus

@@ -14,27 +14,19 @@ function(_c_str_span_acquire_greatest)
         message(STATUS "Fetching greatest from local directory")
         FetchContent_Declare(greatest SOURCE_DIR "${_greatest_local}" ${_fc_args})
     else ()
-        if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.24")
-            list(APPEND _fc_args DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
-        endif ()
         FetchContent_Declare(
             greatest
-            URL "https://github.com/SamuelMarks/greatest/archive/refs/heads/master.tar.gz"
-            ${_fc_args}
+            URL "https://raw.githubusercontent.com/SamuelMarks/greatest/master/greatest.h"
+            DOWNLOAD_NO_EXTRACT TRUE
         )
     endif ()
 
-    if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.18")
-        FetchContent_MakeAvailable(greatest)
-    else ()
-        FetchContent_GetProperties(greatest)
-        if (NOT greatest_POPULATED)
-            FetchContent_Populate(greatest)
-        endif ()
-    endif ()
+    FetchContent_MakeAvailable(greatest)
 
-    add_library(greatest INTERFACE)
-    target_include_directories(greatest INTERFACE "${greatest_SOURCE_DIR}")
+    if (NOT TARGET greatest)
+        add_library(greatest INTERFACE)
+        target_include_directories(greatest INTERFACE "${greatest_SOURCE_DIR}")
+    endif ()
 endfunction()
 
 function(_c_str_span_configure_test_header)
@@ -85,9 +77,15 @@ target_link_libraries(c_str_span_tests PRIVATE c_str_span::c_str_span)
 
 # test_coverage.c #includes the library .c files directly instead of linking c_str_span
 _c_str_span_add_test(c_str_span_tests_coverage
+    c_str_span_crt_mock.c
     c_str_span_crt_mock.h
     test_coverage.c
     test_coverage_main.c
+    test_no_precondition.c
+)
+target_compile_definitions(c_str_span_tests_coverage PRIVATE
+    C_STR_SPAN_STATIC_DEFINE
+    "$<$<NOT:$<BOOL:${PRECONDITIONS}>>:AZ_NO_PRECONDITION_CHECKING>"
 )
 target_include_directories(c_str_span_tests_coverage PRIVATE
     "$<TARGET_PROPERTY:c_str_span,INTERFACE_INCLUDE_DIRECTORIES>"

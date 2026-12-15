@@ -16,6 +16,13 @@
 /* clang-format on */
 
 #if defined(_MSC_VER)
+/**
+ * @brief Internal helper macro for the `%%n` format specifier on MSVC.
+ *
+ * @param[in] OUT Output stream.
+ * @param[in,out] ap Active variadic argument list.
+ * @param[out] rc Result code variable updated on error.
+ */
 #define FPRINTF_N(OUT, ap, rc)                                                 \
   do {                                                                         \
     int *ptr = va_arg(ap, int *);                                              \
@@ -23,6 +30,7 @@
     if (ptr != NULL)                                                           \
       *ptr = 0;                                                                \
   } while ((void)0, 0)
+/** @brief Internal doc. */
 #define FPRINTF fprintf_s
 #else
 /**

@@ -22,6 +22,12 @@ set(_c_str_span_sources
 
 if (CMAKE_SYSTEM_NAME STREQUAL "DOS")
     add_library(c_str_span STATIC)
+elseif (DEFINED C_STR_SPAN_BUILD_SHARED_LIBS)
+    if (C_STR_SPAN_BUILD_SHARED_LIBS)
+        add_library(c_str_span SHARED)
+    else ()
+        add_library(c_str_span STATIC)
+    endif ()
 else ()
     add_library(c_str_span)
 endif ()

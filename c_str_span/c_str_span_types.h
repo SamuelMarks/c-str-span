@@ -12,6 +12,9 @@
 #include "c_str_span_stdint.h"
 #else
 #if !defined(_MSC_VER) || _MSC_VER >= 1800
+#if defined(__cplusplus) && !defined(__STDC_FORMAT_MACROS)
+#define __STDC_FORMAT_MACROS 1
+#endif
 #include <inttypes.h>
 #endif
 #include <stdint.h>
@@ -61,10 +64,18 @@ extern "C" {
 #elif defined(__WATCOMC__)
 #define AZ_INLINE static __inline
 #elif defined(__GNUC__) || defined(__clang__) /* !_MSC_VER */
+#if defined(__OPTIMIZE__)
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
-#define AZ_INLINE __attribute__((always_inline)) static inline
+#define AZ_INLINE __attribute__((always_inline, unused)) static inline
 #else
-#define AZ_INLINE __attribute__((always_inline)) static __inline__
+#define AZ_INLINE __attribute__((always_inline, unused)) static __inline__
+#endif
+#else
+#if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 199901L
+#define AZ_INLINE __attribute__((unused)) static inline
+#else
+#define AZ_INLINE __attribute__((unused)) static __inline__
+#endif
 #endif
 #else /* !_MSC_VER !__WATCOMC__ !__GNUC__ !__clang__ */
 #define AZ_INLINE static

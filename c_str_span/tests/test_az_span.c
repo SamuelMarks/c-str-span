@@ -1333,9 +1333,13 @@ TEST az_span_i32toa_overflow_fails(void) {
   int32_t v = 2147483647;
   uint8_t raw_buffer[4];
   az_span buffer = AZ_SPAN_FROM_BUFFER(raw_buffer);
-  az_span out_span;
+  az_span out_span = az_span_empty();
 
+  memset(raw_buffer, 'X', sizeof(raw_buffer));
   ASSERT(az_span_i32toa(buffer, v, &out_span) == AZ_ERROR_NOT_ENOUGH_SPACE);
+  ASSERT_EQ(sizeof(raw_buffer), az_span_size(out_span));
+  ASSERT_EQ(az_span_ptr(buffer), az_span_ptr(out_span));
+  ASSERT_MEM_EQ("XXXX", raw_buffer, sizeof(raw_buffer));
   PASS();
 }
 
@@ -1385,9 +1389,13 @@ TEST az_span_u32toa_overflow_fails(void) {
   uint32_t v = 2147483647;
   uint8_t raw_buffer[4];
   az_span buffer = AZ_SPAN_FROM_BUFFER(raw_buffer);
-  az_span out_span;
+  az_span out_span = az_span_empty();
 
+  memset(raw_buffer, 'X', sizeof(raw_buffer));
   ASSERT(az_span_u32toa(buffer, v, &out_span) == AZ_ERROR_NOT_ENOUGH_SPACE);
+  ASSERT_EQ(sizeof(raw_buffer), az_span_size(out_span));
+  ASSERT_EQ(az_span_ptr(buffer), az_span_ptr(out_span));
+  ASSERT_MEM_EQ("XXXX", raw_buffer, sizeof(raw_buffer));
   PASS();
 }
 
@@ -2083,10 +2091,18 @@ TEST az_span_u64toa_test(void) {
   /* Test insufficient space */
   b_span = az_span_create(buffer, 0);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u64toa(b_span, 0, &remainder));
+  ASSERT_EQ(0, az_span_size(remainder));
   b_span = az_span_create(buffer, 1);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u64toa(b_span, 12, &remainder));
+  ASSERT_EQ(1, az_span_size(remainder));
+  buffer[0] = 'X';
+  buffer[1] = 'X';
+  remainder = az_span_empty();
   b_span = az_span_create(buffer, 2);
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE, az_span_u64toa(b_span, 123, &remainder));
+  ASSERT_EQ(2, az_span_size(remainder));
+  ASSERT_EQ('X', buffer[0]);
+  ASSERT_EQ('X', buffer[1]);
 
   PASS();
 }
@@ -2135,7 +2151,7 @@ TEST az_span_char_checks_test(void) {
 }
 
 TEST az_span_url_encode_test(void) {
-  az_span const source = AZ_SPAN_FROM_STR("Hello World! & @");
+  az_span const source = AZ_SPAN_FROM_STR("Hello World! & @ 09-._~");
   size_t encoded_len;
   enum az_result_core rc;
   uint8_t buffer[100];
@@ -2151,15 +2167,37 @@ TEST az_span_url_encode_test(void) {
   {
     az_span const result = az_span_create(buffer, (size_t)out_len);
     ASSERT(az_span_is_content_equal(
-        result, AZ_SPAN_FROM_STR("Hello%20World%21%20%26%20%40")));
+        result, AZ_SPAN_FROM_STR("Hello%20World%21%20%26%20%40%2009-._~")));
+  }
+
+  /* High bytes (>= 0xA0) with uppercase hex A..F in both nibbles */
+  {
+    uint8_t high_src_buf[3];
+    az_span high_src;
+    high_src_buf[0] = 0xC3U;
+    high_src_buf[1] = 0xA9U;
+    high_src_buf[2] = 0x0FU;
+    high_src = az_span_create(high_src_buf, sizeof(high_src_buf));
+    ASSERT_EQ(AZ_OK, _az_span_url_encode_calc_length(high_src, &encoded_len));
+    ASSERT_EQ(9, encoded_len);
+    ASSERT_EQ(AZ_OK, _az_span_url_encode(destination, high_src, &out_len));
+    ASSERT_EQ(9, out_len);
+    ASSERT(az_span_is_content_equal(az_span_create(buffer, (size_t)out_len),
+                                    AZ_SPAN_FROM_STR("%C3%A9%0F")));
   }
 
   /* Destination size 3 >= source size 2 (" a"), but " " takes 3 bytes so 'a'
-   * triggers dest_ptr >= dest_end */
+   * triggers written >= dest_size and scrubs partial bytes */
+  memset(buffer, 'X', 4);
+  out_len = 99;
   ASSERT_EQ(AZ_ERROR_NOT_ENOUGH_SPACE,
             _az_span_url_encode(az_span_create(buffer, 3),
                                 AZ_SPAN_FROM_STR(" a"), &out_len));
   ASSERT_EQ(0, out_len);
+  ASSERT_EQ(0, buffer[0]);
+  ASSERT_EQ(0, buffer[1]);
+  ASSERT_EQ(0, buffer[2]);
+  ASSERT_EQ('X', buffer[3]);
 
   PASS();
 }
@@ -2250,6 +2288,14 @@ TEST az_precondition_callback_test(void) {
     ASSERT_EQ(3, g_precondition_failed_called);
   }
 
+  {
+    az_span empty_created = az_span_create(NULL, 0);
+    az_span invalid_span = az_span_create(NULL, 10);
+    ASSERT_EQ(0, az_span_size(empty_created));
+    ASSERT_EQ(10, az_span_size(invalid_span));
+    ASSERT_EQ(4, g_precondition_failed_called);
+  }
+
   az_precondition_failed_set_callback(original);
   PASS();
 }
@@ -2312,6 +2358,9 @@ TEST test_preconditions_coverage(void) {
   huge_span = az_span_create(buf, 101);
   original = az_precondition_failed_get_callback();
   az_precondition_failed_set_callback(test_precondition_failed_callback_jmp);
+
+  /* az_span_create preconditions */
+  ASSERT_PRECONDITION_FAIL_SPAN(az_span_create(NULL, 10));
 
   /* az_span_slice preconditions */
   ASSERT_PRECONDITION_FAIL_SPAN(az_span_slice(bad_span, 0, 0));
@@ -2457,12 +2506,14 @@ TEST az_span_internal_helpers_test(void) {
     az_span s3 = AZ_SPAN_FROM_STR("xyz");
     az_precondition_failed_fn original = az_precondition_failed_get_callback();
     size_t diff;
+    int called;
     az_precondition_failed_set_callback(test_precondition_failed_callback);
     g_precondition_failed_called = 0;
     diff = _az_span_diff(s3, s1);
-    ASSERT_EQ(0, diff);
-    ASSERT_EQ(1, g_precondition_failed_called);
+    called = g_precondition_failed_called;
     az_precondition_failed_set_callback(original);
+    ASSERT_EQ(0, diff);
+    ASSERT_EQ(1, called);
   }
 #endif
 

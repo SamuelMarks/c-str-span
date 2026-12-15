@@ -89,10 +89,9 @@ AZ_UNUSED AZ_INLINE AZ_NODISCARD size_t _az_span_diff(az_span sliced_span,
  *         - #AZ_ERROR_NOT_ENOUGH_SPACE if the \p destination is not big enough
  * to contain the encoded bytes
  *
- * @remark If \p destination can't fit the \p source, some data may still be
- * written to it, but the
- * \p out_length will be set to 0, and the function will return
- * #AZ_ERROR_NOT_ENOUGH_SPACE.
+ * @remark If \p destination can't fit the \p source, any partially written
+ * bytes in \p destination are zeroed, \p out_length is set to 0, and the
+ * function returns #AZ_ERROR_NOT_ENOUGH_SPACE.
  * @remark The \p destination and \p source must not overlap.
  */
 extern C_STR_SPAN_EXPORT AZ_NODISCARD enum az_result_core

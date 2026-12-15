@@ -169,7 +169,13 @@ AZ_NODISCARD az_span az_span_slice_to_end(az_span span, size_t start_index) {
   return az_span_slice(span, start_index, az_span_size(span));
 }
 
-/** @brief Internal doc. */
+/**
+ * @brief Converts an uppercase ASCII letter to lowercase.
+ *
+ * @param[in] value Byte value to convert.
+ * @return Lowercase ASCII byte if \p value is in `'A'`..`'Z'`, otherwise \p
+ * value unchanged.
+ */
 AZ_NODISCARD AZ_INLINE uint8_t _az_tolower(uint8_t value) {
   /* This is equivalent to the following but with fewer conditions.
    * return 'A' <= value && value <= 'Z' ? value + AZ_ASCII_LOWER_DIF : value;
@@ -503,6 +509,14 @@ cleanup:
   return rc;
 }
 
+/**
+ * @brief Checks whether a byte can validly start a decimal floating-point
+ * representation.
+ *
+ * @param[in] first_byte Leading byte of the candidate input span.
+ * @return `true` if \p first_byte is an ASCII digit, `'+'`, or `'-'`,
+ * otherwise `false`.
+ */
 static bool _is_valid_start_of_double(uint8_t first_byte) {
   /* ".123", "  123", "nan", or "inf" are considered invalid */
   bool result = isdigit(first_byte) || first_byte == '+' || first_byte == '-';
@@ -599,15 +613,17 @@ AZ_NODISCARD enum az_result_core az_span_find(az_span source, az_span target,
    * remaining bytes of `target` to be checked).
    */
 
+  enum az_result_core rc = AZ_ERROR_ITEM_NOT_FOUND;
+  size_t found_index = 0;
   size_t const source_size = az_span_size(source);
   size_t const target_size = az_span_size(target);
   if (target_size == 0) {
-    *out_index = 0;
-    return AZ_OK;
+    rc = AZ_OK;
+    goto cleanup;
   }
 
   if (source_size < target_size) {
-    return AZ_ERROR_ITEM_NOT_FOUND;
+    goto cleanup;
   }
 
   {
@@ -622,9 +638,9 @@ AZ_NODISCARD enum az_result_core az_span_find(az_span source, az_span target,
         /* The condition in step 2. has been satisfied. */
         size_t j = 1;
         /* This is the loop defined in step 3.
-         * The loop must be broken if it reaches the ends of `target` (step 3.)
-         * OR `source` (step 5.). */
-        for (; j < target_size && (i + j) < source_size; j++) {
+         * Since i <= source_size - target_size, j < target_size guarantees
+         * (i + j) < source_size. */
+        for (; j < target_size; j++) {
           /* Condition defined in step 5. */
           if (source_ptr[i + j] != target_ptr[j]) {
             break;
@@ -637,35 +653,44 @@ AZ_NODISCARD enum az_result_core az_span_find(az_span source, az_span target,
            * is indeed an instance of `target` in that position of `source`
            * (step 4.). */
 
-          *out_index = i;
-          return AZ_OK;
+          found_index = i;
+          rc = AZ_OK;
+          goto cleanup;
         }
       }
     }
   }
 
-  /* If the function hasn't returned before, all positions
-   * of `source` have been evaluated but `target` could not be found. */
-  return AZ_ERROR_ITEM_NOT_FOUND;
+cleanup:
+  if (rc == AZ_OK) {
+    *out_index = found_index;
+  }
+  return rc;
 }
 
 enum az_result_core az_span_copy(az_span destination, az_span source,
                                  az_span *out_span) {
   enum az_result_core rc = AZ_OK;
+  az_span work_span;
   size_t src_size = az_span_size(source);
 
   _az_PRECONDITION_VALID_SPAN(destination, 0, true);
   _az_PRECONDITION_NOT_NULL(out_span);
 
+  work_span = destination;
+
   if (src_size == 0) {
-    *out_span = destination;
-    return AZ_OK;
+    goto cleanup;
   }
 
   { /* Even though the contract of this function is that the destination must be
      * larger than source, cap the data move if the source is too large, to
      * avoid memory corruption. */
     size_t const dest_size = az_span_size(destination);
+    if (dest_size == 0) {
+      rc = AZ_ERROR_NOT_ENOUGH_SPACE;
+      goto cleanup;
+    }
     if (src_size > dest_size) {
       src_size = dest_size;
       rc = AZ_ERROR_NOT_ENOUGH_SPACE;
@@ -690,44 +715,54 @@ enum az_result_core az_span_copy(az_span destination, az_span source,
 #endif
     }
 
-    *out_span = az_span_slice_to_end(destination, src_size);
-    return rc;
+    work_span = az_span_slice_to_end(destination, src_size);
   }
 
 cleanup:
-  *out_span = destination;
+  *out_span = work_span;
   return rc;
 }
 
 enum az_result_core az_span_copy_u8(az_span destination, uint8_t byte,
                                     az_span *out_span) {
+  enum az_result_core rc = AZ_OK;
+  az_span work_span;
+
   _az_PRECONDITION_VALID_SPAN(destination, 0, true);
   _az_PRECONDITION_NOT_NULL(out_span);
+
+  work_span = destination;
 
   { /* Even though the contract of the function is that the destination must be
      * at least 1 byte large, no-op if it is empty to avoid memory corruption.
      */
     size_t const dest_size = az_span_size(destination);
     if (dest_size < 1) {
-      *out_span = destination;
-      return AZ_ERROR_NOT_ENOUGH_SPACE;
+      rc = AZ_ERROR_NOT_ENOUGH_SPACE;
+      goto cleanup;
     }
 
     {
       uint8_t *dst_ptr = az_span_ptr(destination);
       dst_ptr[0] = byte;
-      *out_span = az_span_create(dst_ptr + 1, dest_size - 1);
-      return AZ_OK;
+      work_span = az_span_create(dst_ptr + 1, dest_size - 1);
     }
   }
+
+cleanup:
+  *out_span = work_span;
+  return rc;
 }
 
 enum az_result_core
 az_span_to_str(char *destination, size_t destination_max_size, az_span source) {
+  enum az_result_core rc = AZ_OK;
+
   _az_PRECONDITION_NOT_NULL(destination);
 
-  if (destination_max_size == 0)
-    return AZ_OK;
+  if (destination_max_size == 0) {
+    goto cleanup;
+  }
 
   /* Implementations of memmove generally do the right thing when number of
    * bytes to move is 0, even if the ptr is null, but given the behavior is
@@ -747,28 +782,53 @@ az_span_to_str(char *destination, size_t destination_max_size, az_span source) {
       size_to_write = destination_max_size - 1;
     }
 
-    /* NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
-     */
+    if (size_to_write > 0) {
+      /* NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling)
+       */
 #if defined(_MSC_VER)
-    if (memmove_s((void *)destination, destination_max_size,
-                  (void const *)az_span_ptr(source), size_to_write) != 0) {
-      destination[0] = '\0';
-      return AZ_ERROR_ARG;
-    }
+      if (memmove_s((void *)destination, destination_max_size,
+                    (void const *)az_span_ptr(source), size_to_write) != 0) {
+        rc = AZ_ERROR_ARG;
+        goto cleanup;
+      }
 #else
-    memmove((void *)destination, (void const *)az_span_ptr(source),
-            size_to_write);
+      if (memmove((void *)destination, (void const *)az_span_ptr(source),
+                  size_to_write) == NULL) {
+        rc = AZ_ERROR_ARG;
+        goto cleanup;
+      }
 #endif
-    destination[size_to_write] = 0;
+    }
+    destination[size_to_write] = '\0';
   }
-  return AZ_OK;
+
+cleanup:
+  if (rc != AZ_OK) {
+    destination[0] = '\0';
+    _az_LOG_ERROR(rc);
+  }
+  return rc;
 }
 
-/** @brief Internal doc. */
+/**
+ * @brief Converts a decimal digit [0..9] to its ASCII character.
+ *
+ * @param[in] d Numeric decimal digit in [0..9].
+ * @return Corresponding ASCII digit character (`'0'`..`'9'`).
+ */
 AZ_INLINE uint8_t _az_decimal_to_ascii(uint8_t d) {
   return (uint8_t)((uint32_t)('0' + d) & (uint8_t)UINT8_MAX);
 }
 
+/**
+ * @brief Appends the base-10 ASCII representation of \p n into \p ref_span.
+ *
+ * @param[in,out] ref_span Pointer to the destination #az_span cursor; advanced
+ * on success and left unchanged (with partial writes zeroed) on failure.
+ * @param[in] n Unsigned 64-bit integer to format.
+ * @return #AZ_OK on success, or #AZ_ERROR_NOT_ENOUGH_SPACE if \p ref_span is
+ * too small.
+ */
 static AZ_NODISCARD enum az_result_core
 _az_span_builder_append_uint64(az_span *ref_span, uint64_t n) {
   enum az_result_core rc = AZ_OK;
@@ -817,12 +877,15 @@ cleanup:
 AZ_NODISCARD enum az_result_core
 az_span_u64toa(az_span destination, uint64_t source, az_span *out_span) {
   enum az_result_core rc = AZ_OK;
+  az_span work_span;
   char buf[32];
   int n;
   az_span src;
 
   _az_PRECONDITION_VALID_SPAN(destination, 0, true);
   _az_PRECONDITION_NOT_NULL(out_span);
+
+  work_span = destination;
 
 #if defined(_MSC_VER)
   n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRIu64,
@@ -837,23 +900,31 @@ az_span_u64toa(az_span destination, uint64_t source, az_span *out_span) {
     goto cleanup;
   }
   src = az_span_create_from_str(buf);
-  rc = az_span_copy(destination, src, out_span);
-  return rc;
+  _az_CLEANUP_IF_NOT_ENOUGH_SIZE(destination, az_span_size(src));
+  _az_CLEANUP_IF_FAILED(az_span_copy(destination, src, &work_span));
 
 cleanup:
-  *out_span = destination;
+  if (rc != AZ_OK) {
+    *out_span = destination;
+    _az_LOG_ERROR(rc);
+  } else {
+    *out_span = work_span;
+  }
   return rc;
 }
 
 AZ_NODISCARD enum az_result_core
 az_span_i64toa(az_span destination, int64_t source, az_span *out_span) {
   enum az_result_core rc = AZ_OK;
+  az_span work_span;
   char buf[32];
   int n;
   az_span src;
 
   _az_PRECONDITION_VALID_SPAN(destination, 0, true);
   _az_PRECONDITION_NOT_NULL(out_span);
+
+  work_span = destination;
 
 #if defined(_MSC_VER)
   n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRId64,
@@ -868,23 +939,31 @@ az_span_i64toa(az_span destination, int64_t source, az_span *out_span) {
     goto cleanup;
   }
   src = az_span_create_from_str(buf);
-  rc = az_span_copy(destination, src, out_span);
-  return rc;
+  _az_CLEANUP_IF_NOT_ENOUGH_SIZE(destination, az_span_size(src));
+  _az_CLEANUP_IF_FAILED(az_span_copy(destination, src, &work_span));
 
 cleanup:
-  *out_span = destination;
+  if (rc != AZ_OK) {
+    *out_span = destination;
+    _az_LOG_ERROR(rc);
+  } else {
+    *out_span = work_span;
+  }
   return rc;
 }
 
 AZ_NODISCARD enum az_result_core
 az_span_u32toa(az_span destination, uint32_t source, az_span *out_span) {
   enum az_result_core rc = AZ_OK;
+  az_span work_span;
   char buf[32];
   int n;
   az_span src;
 
   _az_PRECONDITION_VALID_SPAN(destination, 0, true);
   _az_PRECONDITION_NOT_NULL(out_span);
+
+  work_span = destination;
 
 #if defined(_MSC_VER)
   n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRIu32, source);
@@ -897,23 +976,31 @@ az_span_u32toa(az_span destination, uint32_t source, az_span *out_span) {
     goto cleanup;
   }
   src = az_span_create_from_str(buf);
-  rc = az_span_copy(destination, src, out_span);
-  return rc;
+  _az_CLEANUP_IF_NOT_ENOUGH_SIZE(destination, az_span_size(src));
+  _az_CLEANUP_IF_FAILED(az_span_copy(destination, src, &work_span));
 
 cleanup:
-  *out_span = destination;
+  if (rc != AZ_OK) {
+    *out_span = destination;
+    _az_LOG_ERROR(rc);
+  } else {
+    *out_span = work_span;
+  }
   return rc;
 }
 
 AZ_NODISCARD enum az_result_core
 az_span_i32toa(az_span destination, int32_t source, az_span *out_span) {
   enum az_result_core rc = AZ_OK;
+  az_span work_span;
   char buf[32];
   int n;
   az_span src;
 
   _az_PRECONDITION_VALID_SPAN(destination, 0, true);
   _az_PRECONDITION_NOT_NULL(out_span);
+
+  work_span = destination;
 
 #if defined(_MSC_VER)
   n = sprintf_s(buf, sizeof(buf), "%" C_STR_SPAN_PRId32, source);
@@ -926,11 +1013,16 @@ az_span_i32toa(az_span destination, int32_t source, az_span *out_span) {
     goto cleanup;
   }
   src = az_span_create_from_str(buf);
-  rc = az_span_copy(destination, src, out_span);
-  return rc;
+  _az_CLEANUP_IF_NOT_ENOUGH_SIZE(destination, az_span_size(src));
+  _az_CLEANUP_IF_FAILED(az_span_copy(destination, src, &work_span));
 
 cleanup:
-  *out_span = destination;
+  if (rc != AZ_OK) {
+    *out_span = destination;
+    _az_LOG_ERROR(rc);
+  } else {
+    *out_span = work_span;
+  }
   return rc;
 }
 
@@ -1107,7 +1199,13 @@ cleanup:
   return rc;
 }
 
-/** @brief Internal doc. */
+/**
+ * @brief Checks whether \p c is an ASCII whitespace character (`' '`, `'\\t'`,
+ * `'\\n'`, or `'\\r'`).
+ *
+ * @param[in] c Byte value to inspect.
+ * @return `true` if \p c is whitespace, otherwise `false`.
+ */
 AZ_NODISCARD AZ_INLINE bool _az_is_whitespace(uint8_t c) {
   switch (c) {
   case ' ':
@@ -1123,13 +1221,22 @@ AZ_NODISCARD AZ_INLINE bool _az_is_whitespace(uint8_t c) {
 /** @brief Internal doc. */
 typedef enum { LEFT = 0, RIGHT = 1 } az_span_trim_side;
 
-/* Return a trim az_span. Depending on arg side, function will trim left of
- * right */
+/**
+ * @brief Trims leading or trailing ASCII whitespace from \p source.
+ *
+ * @param[in] source Input #az_span to trim.
+ * @param[in] side Which end (`LEFT` or `RIGHT`) to trim.
+ * @return Sub-span of \p source with the requested side's whitespace removed.
+ */
 AZ_NODISCARD static az_span _az_span_trim_side(az_span source,
                                                az_span_trim_side side) {
   int8_t delta = 1;
   uint8_t *source_ptr = az_span_ptr(source);
   size_t const source_size = az_span_size(source);
+
+  if (source_size == 0) {
+    return source;
+  }
 
   if (side == RIGHT) {
     delta = -1; /* Set `delta` to be decremental for moving ptr */
@@ -1173,13 +1280,24 @@ AZ_NODISCARD az_span _az_span_trim_whitespace(az_span source) {
 }
 
 /* [0-9] */
-/** @brief Internal doc. */
+/**
+ * @brief Checks whether \p c is an ASCII decimal digit (`'0'`..`'9'`).
+ *
+ * @param[in] c Byte value to inspect.
+ * @return `true` if \p c is in `'0'`..`'9'`, otherwise `false`.
+ */
 AZ_NODISCARD AZ_INLINE bool _az_span_is_byte_digit(uint8_t c) {
   return '0' <= c && c <= '9';
 }
 
 /* [A-Za-z] */
-/** @brief Internal doc. */
+/**
+ * @brief Checks whether \p c is an ASCII alphabetic letter (`'A'`..`'Z'` or
+ * `'a'`..`'z'`).
+ *
+ * @param[in] c Byte value to inspect.
+ * @return `true` if \p c is an ASCII letter, otherwise `false`.
+ */
 AZ_NODISCARD AZ_INLINE bool _az_span_is_byte_letter(uint8_t c) {
   /* This is equivalent to ('A' <= c && c <= 'Z') || ('a' <= c && c <= 'z') */
   /* This works because upper case and lower case letters are 0x20 away from
@@ -1188,7 +1306,13 @@ AZ_NODISCARD AZ_INLINE bool _az_span_is_byte_letter(uint8_t c) {
          'Z' - 'A';
 }
 
-/** @brief Internal doc. */
+/**
+ * @brief Determines whether byte \p c must be percent-encoded in a URL.
+ *
+ * @param[in] c Byte value to inspect.
+ * @return `true` if \p c is not an RFC 3986 unreserved character, otherwise
+ * `false`.
+ */
 AZ_NODISCARD AZ_INLINE bool _az_span_url_should_encode(uint8_t c) {
   switch (c) {
   case '-':
@@ -1236,6 +1360,8 @@ AZ_NODISCARD enum az_result_core _az_span_url_encode(az_span destination,
                                                      az_span source,
                                                      ptrdiff_t *out_length) {
   enum az_result_core rc = AZ_OK;
+  uint8_t *dest_begin = NULL;
+  size_t written = 0;
 
   _az_PRECONDITION_NOT_NULL(out_length);
   _az_PRECONDITION_VALID_SPAN(source, 0, true);
@@ -1246,44 +1372,45 @@ AZ_NODISCARD enum az_result_core _az_span_url_encode(az_span destination,
     _az_PRECONDITION_NO_OVERLAP_SPANS(destination, source);
 
     {
-      uint8_t *const dest_begin = az_span_ptr(destination);
-      uint8_t *const dest_end = dest_begin + az_span_size(destination);
-
-      uint8_t *const src_ptr = az_span_ptr(source);
-      uint8_t *dest_ptr = dest_begin;
-
+      size_t const dest_size = az_span_size(destination);
+      uint8_t const *const src_ptr = az_span_ptr(source);
       size_t i;
+
+      dest_begin = az_span_ptr(destination);
 
       for (i = 0; i < source_size; i++) {
         uint8_t c = src_ptr[i];
         if (!_az_span_url_should_encode(c)) {
-          if (dest_ptr >= dest_end) {
+          if (written >= dest_size) {
             rc = AZ_ERROR_NOT_ENOUGH_SPACE;
             goto cleanup;
           }
 
-          *dest_ptr = c;
-          ++dest_ptr;
+          dest_begin[written] = c;
+          ++written;
         } else {
-          if ((size_t)(dest_end - dest_ptr) < 3) {
+          if (dest_size - written < 3) {
             rc = AZ_ERROR_NOT_ENOUGH_SPACE;
             goto cleanup;
           }
 
-          dest_ptr[0] = '%';
-          dest_ptr[1] = _az_number_to_upper_hex(c >> 4U);
-          dest_ptr[2] =
+          dest_begin[written] = '%';
+          dest_begin[written + 1] = _az_number_to_upper_hex(c >> 4U);
+          dest_begin[written + 2] =
               _az_number_to_upper_hex(c & (uint32_t)_az_LARGEST_HEX_VALUE);
-          dest_ptr += 3;
+          written += 3;
         }
       }
 
-      *out_length = (ptrdiff_t)(dest_ptr - dest_begin);
+      *out_length = (ptrdiff_t)written;
     }
   }
 
 cleanup:
   if (rc != AZ_OK) {
+    if (written > 0) {
+      memset(dest_begin, 0, written);
+    }
     *out_length = 0;
     _az_LOG_ERROR(rc);
   }
@@ -1293,25 +1420,28 @@ cleanup:
 enum az_result_core _az_span_token(az_span source, az_span delimiter,
                                    az_span *out_remainder, size_t *out_index,
                                    az_span *out_token) {
-  enum az_result_core rc;
+  enum az_result_core rc = AZ_OK;
+  size_t index = 0;
+
   _az_PRECONDITION_VALID_SPAN(source, 0, true);
   _az_PRECONDITION_VALID_SPAN(delimiter, 1, false);
   _az_PRECONDITION_NOT_NULL(out_remainder);
   _az_PRECONDITION_NOT_NULL(out_token);
 
-  rc = az_span_find(source, delimiter, out_index);
-
-  if (rc == AZ_OK) {
-    *out_remainder = az_span_slice(source, *out_index + az_span_size(delimiter),
+  if (az_span_find(source, delimiter, &index) == AZ_OK) {
+    *out_index = index;
+    *out_remainder = az_span_slice(source, index + az_span_size(delimiter),
                                    az_span_size(source));
 
-    *out_token = az_span_slice(source, 0, *out_index);
-    return AZ_OK;
+    *out_token = az_span_slice(source, 0, index);
+    goto cleanup;
   }
 
   out_remainder->_internal.size = 0;
   out_remainder->_internal.ptr = NULL;
   *out_index = (size_t)-1;
   *out_token = source;
-  return AZ_OK;
+
+cleanup:
+  return rc;
 }

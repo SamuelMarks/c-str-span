@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.11...4.0)
+cmake_minimum_required(VERSION 3.14...4.0)
 
 if (CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     if (CMAKE_SYSTEM_NAME STREQUAL "Windows" OR CMAKE_SYSTEM_NAME STREQUAL "DOS")
@@ -71,12 +71,19 @@ function(_c_str_span_declare_options)
 
     # Consume monorepo CI FetchContent overrides to prevent unused-CLI warnings
     foreach (_fc_var IN ITEMS
+            FETCHCONTENT_SOURCE_DIR_AUTO-WIN-MSVC
+            FETCHCONTENT_SOURCE_DIR_AUTO_WIN_MSVC
             FETCHCONTENT_SOURCE_DIR_C-ABSTRACT-HTTP
+            FETCHCONTENT_SOURCE_DIR_C_ABSTRACT_HTTP
             FETCHCONTENT_SOURCE_DIR_C-ORM
+            FETCHCONTENT_SOURCE_DIR_C_ORM
             FETCHCONTENT_SOURCE_DIR_C-STR-SPAN
+            FETCHCONTENT_SOURCE_DIR_C_STR_SPAN
             FETCHCONTENT_SOURCE_DIR_C89STRINGUTILS
             FETCHCONTENT_SOURCE_DIR_CDD-C
+            FETCHCONTENT_SOURCE_DIR_CDD_C
             FETCHCONTENT_SOURCE_DIR_CFS
+            FETCHCONTENT_SOURCE_DIR_C_FS
             FETCHCONTENT_SOURCE_DIR_PARSON)
         if (DEFINED ${_fc_var})
             set(_unused "${${_fc_var}}")
@@ -118,6 +125,10 @@ function(_c_str_span_setup_compiler_flags)
         if (POLICY CMP0092)
             cmake_policy(GET CMP0092 _cmp0092)
         endif ()
+        set(_cmp0184 "")
+        if (POLICY CMP0184)
+            cmake_policy(GET CMP0184 _cmp0184)
+        endif ()
 
         if (NOT _cmp0092 STREQUAL "NEW" AND CMAKE_C_FLAGS MATCHES "[/-]W[0-4]")
             string(REGEX REPLACE "[/-]W[0-4]" "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")
@@ -128,14 +139,22 @@ function(_c_str_span_setup_compiler_flags)
         if (NOT DEFINED MSVC_VERSION OR MSVC_VERSION GREATER_EQUAL 1910)
             target_compile_options(c_str_span_compiler_flags INTERFACE -permissive-)
         endif ()
+        if (NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
+            if (COMMAND target_link_options)
+                target_link_options(c_str_span_compiler_flags INTERFACE "/MANIFEST:NO")
+            else ()
+                set_property(TARGET c_str_span_compiler_flags APPEND_STRING
+                    PROPERTY INTERFACE_C_STR_SPAN_LINK_FLAGS " /MANIFEST:NO")
+            endif ()
+        endif ()
 
         string(TOUPPER "${C_STR_SPAN_CRT_LINKAGE}" _crt)
         set(_msvc_rt "")
         set(_rt_flag_base "")
-        if (_crt STREQUAL "STATIC")
+        if (_crt MATCHES "^(STATIC|[/-]?MTD?)$")
             set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>")
             set(_rt_flag_base "-MT")
-        elseif (_crt STREQUAL "SHARED" OR _crt STREQUAL "DYNAMIC")
+        elseif (_crt MATCHES "^(SHARED|DYNAMIC|[/-]?MDD?)$")
             set(_msvc_rt "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
             set(_rt_flag_base "-MD")
         elseif (NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY OR CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "")
@@ -166,34 +185,59 @@ function(_c_str_span_setup_compiler_flags)
             endif ()
         endif ()
 
-        string(TOUPPER "${C_STR_SPAN_MSVC_RTC}" _rtc)
-        if (_rtc STREQUAL "OFF" OR _rtc STREQUAL "NONE" OR C_STR_SPAN_MSVC_RTC MATCHES "^RTC(1|s|u|su|us)$")
-            foreach (_var IN ITEMS
-                    CMAKE_C_FLAGS CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE
-                    CMAKE_C_FLAGS_MINSIZEREL CMAKE_C_FLAGS_RELWITHDEBINFO)
-                if (DEFINED ${_var})
-                    string(REGEX REPLACE "[/-]RTC[1su]+" "" ${_var} "${${_var}}")
-                    set(${_var} "${${_var}}" PARENT_SCOPE)
+        string(REGEX REPLACE "^[/-]" "" _rtc_clean "${C_STR_SPAN_MSVC_RTC}")
+        string(TOUPPER "${_rtc_clean}" _rtc)
+        if (_rtc STREQUAL "OFF" OR _rtc STREQUAL "NONE" OR _rtc_clean MATCHES "^RTC(1|s|u|su|us)$")
+            if (_cmp0184 STREQUAL "NEW")
+                set(_rtc_prop "")
+                if (_rtc_clean MATCHES "^RTC(1|su|us)$")
+                    set(_rtc_prop "$<$<CONFIG:Debug>:StackFrameErrorCheck;UninitializedVariable>")
+                elseif (_rtc_clean STREQUAL "RTCs")
+                    set(_rtc_prop "$<$<CONFIG:Debug>:StackFrameErrorCheck>")
+                elseif (_rtc_clean STREQUAL "RTCu")
+                    set(_rtc_prop "$<$<CONFIG:Debug>:UninitializedVariable>")
                 endif ()
-            endforeach ()
-            if (C_STR_SPAN_MSVC_RTC MATCHES "^RTC(1|s|u|su|us)$")
-                target_compile_options(c_str_span_compiler_flags INTERFACE
-                    "$<$<CONFIG:Debug>:/${C_STR_SPAN_MSVC_RTC}>")
+                set_property(TARGET c_str_span_compiler_flags
+                    PROPERTY INTERFACE_C_STR_SPAN_MSVC_RTC_SET TRUE)
+                set_property(TARGET c_str_span_compiler_flags
+                    PROPERTY INTERFACE_C_STR_SPAN_MSVC_RTC "${_rtc_prop}")
+            else ()
+                foreach (_var IN ITEMS
+                        CMAKE_C_FLAGS CMAKE_C_FLAGS_DEBUG CMAKE_C_FLAGS_RELEASE
+                        CMAKE_C_FLAGS_MINSIZEREL CMAKE_C_FLAGS_RELWITHDEBINFO)
+                    if (DEFINED ${_var})
+                        string(REGEX REPLACE "[/-]RTC[1su]+" "" ${_var} "${${_var}}")
+                        set(${_var} "${${_var}}" PARENT_SCOPE)
+                    endif ()
+                endforeach ()
+                if (_rtc_clean MATCHES "^RTC(1|s|u|su|us)$")
+                    target_compile_options(c_str_span_compiler_flags INTERFACE
+                        "$<$<CONFIG:Debug>:/${_rtc_clean}>")
+                endif ()
             endif ()
         endif ()
     elseif (CMAKE_C_COMPILER_ID MATCHES "^(GNU|LCC|Clang|AppleClang|ARMClang)$")
         target_compile_options(c_str_span_compiler_flags INTERFACE
             -Werror -Wall -Wextra -Wpedantic -Wshadow -Wformat=2
             -Wconversion -Wsign-conversion -Wcast-align
-            -Wstrict-prototypes -Wold-style-definition
-            -Wmissing-prototypes -Wmissing-declarations
             -Wundef -Wpointer-arith -Wcast-qual -Wwrite-strings
+            "$<$<COMPILE_LANGUAGE:C>:-Wstrict-prototypes;-Wold-style-definition;-Wmissing-prototypes;-Wmissing-declarations;-Wdeclaration-after-statement>"
         )
         if (CMAKE_C_COMPILER_ID MATCHES "Clang")
             target_compile_options(c_str_span_compiler_flags INTERFACE -Wshorten-64-to-32)
         endif ()
 
         if (C_STR_SPAN_COVERAGE OR CODE_COVERAGE)
+            target_compile_definitions(c_str_span_compiler_flags INTERFACE
+                "$<$<CONFIG:Debug>:DEBUG=1>"
+            )
+            if (CMAKE_C_COMPILER_ID STREQUAL "GNU")
+                target_compile_options(c_str_span_compiler_flags INTERFACE
+                    "$<$<CONFIG:Debug>:-U_FORTIFY_SOURCE>"
+                    "$<$<CONFIG:Debug>:-D_FORTIFY_SOURCE=0>"
+                    "$<$<CONFIG:Debug>:-fno-builtin>"
+                )
+            endif ()
             target_compile_options(c_str_span_compiler_flags INTERFACE
                 "$<$<CONFIG:Debug>:-fprofile-arcs>"
                 "$<$<CONFIG:Debug>:-ftest-coverage>"
@@ -218,10 +262,10 @@ function(_c_str_span_setup_compiler_flags)
     endif ()
 
     string(TOUPPER "${C_STR_SPAN_THREADING}" _threading)
-    if (_threading MATCHES "^(ON|MULTI|MULTITHREADED)$")
+    if (_threading MATCHES "^(ON|TRUE|1|MULTI|MULTI[-_]?THREADED)$")
         target_compile_definitions(c_str_span_compiler_flags INTERFACE C_STR_SPAN_MULTI_THREADED=1)
-    elseif (_threading MATCHES "^(OFF|SINGLE|SINGLETHREADED)$")
-        target_compile_definitions(c_str_span_compiler_flags INTERFACE C_STR_SPAN_SINGLE_THREADED=1)
+    elseif (_threading MATCHES "^(OFF|FALSE|0|SINGLE|SINGLE[-_]?THREADED)$")
+        target_compile_definitions(c_str_span_compiler_flags INTERFACE C_STR_SPAN_SINGLE_THREADED=1 GREATEST_SINGLE_THREADED=1)
     endif ()
 
     if (NOT WIN32 AND NOT MSVC AND NOT CMAKE_SYSTEM_NAME STREQUAL "DOS")
@@ -278,6 +322,15 @@ function(c_str_span_configure_target target_name)
     get_target_property(_msvc_rt c_str_span_compiler_flags INTERFACE_C_STR_SPAN_MSVC_RT)
     if (_msvc_rt)
         set_property(TARGET "${target_name}" PROPERTY MSVC_RUNTIME_LIBRARY "${_msvc_rt}")
+    endif ()
+
+    get_target_property(_msvc_rtc_set c_str_span_compiler_flags INTERFACE_C_STR_SPAN_MSVC_RTC_SET)
+    if (_msvc_rtc_set)
+        get_target_property(_msvc_rtc c_str_span_compiler_flags INTERFACE_C_STR_SPAN_MSVC_RTC)
+        if (NOT _msvc_rtc)
+            set(_msvc_rtc "")
+        endif ()
+        set_property(TARGET "${target_name}" PROPERTY MSVC_RUNTIME_CHECKS "${_msvc_rtc}")
     endif ()
 
     get_target_property(_ipo c_str_span_compiler_flags INTERFACE_C_STR_SPAN_IPO)

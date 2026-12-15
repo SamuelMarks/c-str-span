@@ -31,8 +31,11 @@ extern "C" {
 enum { _az_HEX_LOWER_OFFSET = 'a' - 10, _az_HEX_UPPER_OFFSET = 'A' - 10 };
 
 /**
- * Converts a number [0..15] into uppercase hexadecimal digit character
+ * @brief Converts a number [0..15] into uppercase hexadecimal digit character
  * (base16).
+ *
+ * @param[in] number Value in the range [0..15] to convert.
+ * @return Uppercase ASCII hexadecimal character (`'0'`..`'9'` or `'A'`..`'F'`).
  */
 AZ_NODISCARD AZ_INLINE uint8_t _az_number_to_upper_hex(uint8_t number) {
   /* The 10 is one more than the last non-alphabetic digit of the hex values

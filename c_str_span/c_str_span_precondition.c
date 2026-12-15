@@ -16,6 +16,9 @@
 
 /*#include <azure/core/_az_cfg.h>*/
 
+/**
+ * @brief Default precondition failure handler that logs a debug message.
+ */
 static void az_precondition_failed_default(void) {
   /* By default, when a precondition fails, we log it. */
   if (c_str_span_log_debug("Precondition failed!\n") != AZ_OK) {

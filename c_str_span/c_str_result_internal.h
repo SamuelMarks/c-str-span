@@ -100,6 +100,10 @@ extern "C" {
 /**
  * @brief Convenience macro to return if an operation failed.
  *
+ * @warning Do not use in functions managing resources, destination buffers, or
+ * out-parameters requiring rollback; use #_az_CLEANUP_IF_FAILED with a
+ * `cleanup:` label instead.
+ *
  * @param[in] exp Expression returning `enum az_result_core`.
  */
 #define _az_RETURN_IF_FAILED(exp)                                              \
@@ -114,6 +118,10 @@ extern "C" {
 /**
  * @brief Convenience macro to return if the provided span is not of the
  * expected, required size.
+ *
+ * @warning Do not use in functions managing resources, destination buffers, or
+ * out-parameters requiring rollback; use #_az_CLEANUP_IF_NOT_ENOUGH_SIZE with a
+ * `cleanup:` label instead.
  *
  * @param[in] span The #az_span to check.
  * @param[in] required_size Minimum required size in bytes.

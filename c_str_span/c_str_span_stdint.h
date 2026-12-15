@@ -51,6 +51,7 @@ extern "C" {
 #define __intptr_t_defined
 #undef intptr_t
 #ifdef _WIN64
+/** @brief Internal doc. */
 typedef __int64 intptr_t;
 #else
 /** @brief Internal doc. */
@@ -67,6 +68,7 @@ typedef int intptr_t;
 #define __uintptr_t_defined
 #undef uintptr_t
 #ifdef _WIN64
+/** @brief Internal doc. */
 typedef unsigned __int64 uintptr_t;
 #else
 /** @brief Internal doc. */
@@ -84,6 +86,7 @@ typedef unsigned int uintptr_t;
 
 #undef ptrdiff_t
 #ifdef _WIN64
+/** @brief Internal doc. */
 typedef __int64 ptrdiff_t;
 #else
 /** @brief Internal doc. */
@@ -180,7 +183,7 @@ typedef unsigned __int64 uintmax_t;
 /** @brief Internal doc. */
 #define INT32_MIN (-2147483647 - 1)
 /** @brief Internal doc. */
-#define INT64_MIN (-9223372036854775807LL - 1)
+#define INT64_MIN (-9223372036854775807i64 - 1)
 /** @brief Internal doc. */
 #define INT8_MAX 127
 /** @brief Internal doc. */
@@ -188,7 +191,7 @@ typedef unsigned __int64 uintmax_t;
 /** @brief Internal doc. */
 #define INT32_MAX 2147483647
 /** @brief Internal doc. */
-#define INT64_MAX 9223372036854775807LL
+#define INT64_MAX 9223372036854775807i64
 /** @brief Internal doc. */
 #define UINT8_MAX 255
 /** @brief Internal doc. */
@@ -196,7 +199,7 @@ typedef unsigned __int64 uintmax_t;
 /** @brief Internal doc. */
 #define UINT32_MAX 0xffffffffU /* 4294967295U */
 /** @brief Internal doc. */
-#define UINT64_MAX 0xffffffffffffffffULL /* 18446744073709551615ULL */
+#define UINT64_MAX 0xffffffffffffffffui64 /* 18446744073709551615ui64 */
 /* 7.18.2.2  Limits of minimum-width integer types */
 /** @brief Internal doc. */
 #define INT_LEAST8_MIN INT8_MIN
@@ -250,8 +253,11 @@ typedef unsigned __int64 uintmax_t;
 /* 7.18.2.4  Limits of integer types capable of holding
     object pointers */
 #ifdef _WIN64
+/** @brief Internal doc. */
 #define INTPTR_MIN INT64_MIN
+/** @brief Internal doc. */
 #define INTPTR_MAX INT64_MAX
+/** @brief Internal doc. */
 #define UINTPTR_MAX UINT64_MAX
 #else
 /** @brief Internal doc. */
@@ -270,7 +276,9 @@ typedef unsigned __int64 uintmax_t;
 #define UINTMAX_MAX UINT64_MAX
 /* 7.18.3  Limits of other integer types */
 #ifdef _WIN64
+/** @brief Internal doc. */
 #define PTRDIFF_MIN INT64_MIN
+/** @brief Internal doc. */
 #define PTRDIFF_MAX INT64_MAX
 #else
 /** @brief Internal doc. */
@@ -284,6 +292,7 @@ typedef unsigned __int64 uintmax_t;
 #define SIG_ATOMIC_MAX INT32_MAX
 #ifndef SIZE_MAX
 #ifdef _WIN64
+/** @brief Internal doc. */
 #define SIZE_MAX UINT64_MAX
 #else
 /** @brief Internal doc. */
@@ -331,7 +340,7 @@ typedef unsigned __int64 uintmax_t;
 /** @brief Internal doc. */
 #define UINT16_C(val) (val)
 /** @brief Internal doc. */
-#define UINT32_C(val) (val##i32)
+#define UINT32_C(val) (val##ui32)
 /** @brief Internal doc. */
 #define UINT64_C(val) val##ui64
 /* 7.18.4.2  Macros for greatest-width integer constants */
